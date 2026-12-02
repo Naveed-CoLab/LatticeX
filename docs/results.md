@@ -304,6 +304,21 @@ v1.0 with and without the 8 news inputs (FinBERT tone of 767,435 Benzinga articl
 
 **Verdict.** News helps a little in the years with big news-driven moves (2020, 2021, 2023), but the gain is about twice the difference between two runs of the very same model and well short of the bar (paired t about 2, most years better at both horizons). At 20 days it is worse in 3 of 7 years. The top and bottom fifths do not improve. **v1.0 stays; news is not added.** By the rule set before the test, a stronger language model for sentiment is not tried either. The download, scoring and features stay in the code for a later retest with more years or a licensed feed.
 
+## 5f. Three v1.1 candidates vs v1.0 (1 Dec 2026, 20 days, universe v2, one Kaggle GPU job)
+
+v1.0 rerun in the same job reproduced its numbers exactly (0.0197, t 3.18). Runs `20261201_1538` (v1.0), `1601_…rankloss`, `1611_…long`, `1620_…risktgt`.
+
+| vs v1.0 | Ranking-aware loss | 3–5 year trend inputs | Risk-adjusted target |
+| --- | --- | --- | --- |
+| Rank IC (v1.0 0.0197) | 0.0166 | **0.0225** (t 3.75) | 0.0191 |
+| Paired t, week by week (Newey-West) | −0.80 | 1.31 | −0.18 |
+| Years better | 4 of 13 | 9 of 13 | 6 of 13 |
+| Difference 2012–18 / 2019–24 | −0.0060 / +0.0005 | −0.0002 / **+0.0066** | −0.0001 / −0.0010 |
+| Top fifth / bottom fifth beat SPY (v1.0 49.9% / 47.7%) | 49.6% / 48.0% | **50.2% / 47.3%** | 49.8% / 47.7% |
+| NVIDIA: called right (v1.0 41.8%) | 48.3% | 46.3% | 45.5% |
+
+**Reading.** The ranking-aware loss (the "forecast collapse" remedy of arXiv 2608.14106) did not carry over: weaker in 9 of 13 years. The risk-adjusted target changed little. The long-term inputs are the only candidate: consistent, and strongest where v1.0 was weakest, but a paired t of 1.31 is not yet clearly more than chance, by the same rule that kept news out (t 1.29). The rule for adopting them, fixed before the 5- and 60-day runs, is in `decisions.md`.
+
 ## 6. Single-feature ICs (2010–2024)
 
 All single features have |IC| ≤ 0.022. Strongest: book-to-market (−0.022), short-term reversal (`ret_5`, `ret_20` negative), free-cash-flow yield (+0.013), sector-relative momentum (+0.013), sector-relative earnings surprise (+0.011), accruals (−0.011). File: [`../results/factor_ic_2010_2024.csv`](../results/factor_ic_2010_2024.csv).

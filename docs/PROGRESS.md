@@ -83,6 +83,16 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 
 ## Work log (newest first)
 
+### 1 Dec 2026 — v1.1 tests at 20 days: long-term trend inputs promising, the other two out
+- One Kaggle GPU job, v1.0 rerun alongside (reproduced exactly: 0.0197). Ranking-aware loss 0.0166 (paired t −0.80) OUT; risk-adjusted target 0.0191 (−0.18) OUT; **3–5 year trend inputs 0.0225 (t 3.75), paired t 1.31, better in 9 of 13 years, gain all in 2019–2024**; top fifth beat SPY 50.2%. Not adopted on 20 days alone (same bar that kept news out). Adoption rule for the 5- and 60-day runs written into `decisions.md` before running. Tables: `results.md` 5f.
+
+### 1 Dec 2026 — Where the model is weak, and three v1.1 tests set up
+- **New stocks** (2012–2024 walk-forward): price ranges hold within about a point of older stocks (80% range 77.6–79.8% vs 78.9–79.2%). The ranking is unreliable for stocks with under 3 years of prices (rank IC −0.006 / 0.022 / 0.035 at 5 / 20 / 60 days, about 9 stocks a week) and weaker for stocks that joined the index within a year (0.013 / 0.013 / −0.011 vs 0.015 / 0.020 / 0.021).
+- **On the site:** the spin-offs Honeywell Aerospace and FedEx Freight (under 6 months of prices) are ranked on mostly missing inputs; AES and Bio-Techne (pending cash takeovers) have the narrowest ranges of all 500 (±2.9%, ±3.1% over 20 days) because their prices are pinned to the deal price.
+- **NVIDIA:** bottom fifth of the ranking in 55% of weeks 2012–2024; 20-day call right 41.8% (all stocks 50.6%; 12th worst of 531). The model's rank correlates −0.23 with volatility and −0.12 with the last month's gain; NVIDIA is more volatile than 86% of stocks. Its 80% range held 77.1% / 77.0% / 68.6% (60 days: above the range 25% of the time).
+- **Benchmarks:** Danelfin ranks all US-listed stocks with 900 indicators and reports +21.05% annualised alpha for score 10 (backtest since 2017); measured the same simple way, v1.0's score 10 at 60 days is +0.5% a year (S&P 500 only, the most efficient part of the market). Cohesion (YC, 2026) is an AI research assistant for analysts, not a forecaster.
+- **Code:** `--loss rankmix`, `--long-term`, `--target riskadj` in `run_experiment.py` (v1.0 unchanged by default). New test (53 pass): each finds a planted signal, none shows skill on noise, ranking batches hold whole dates, long-term inputs use past prices only.
+
 ### 19 Nov 2026 — Wrong closing prices for 18 Nov on the hosted site: found and fixed
 - Reported: closing prices on the site differed from other sites. Checked 12 stocks on the site against StockAnalysis's price history: 12–17 Nov matched exactly; **every 18 Nov close was wrong**, a late-morning price saved as the close (NVDA $152.82 vs the real $150.96, AMZN $262.63 vs $267.74, XOM $163.41 vs $160.58; volume a quarter to a third of the day's). The download waited for the close as designed; Yahoo served the cloud server a frozen mid-day bar (the same freeze behind the stuck $152.82 seen during the day).
 - Effect: the 18 Nov ranking, ranges and forecast log were made from those prices.

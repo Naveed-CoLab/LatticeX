@@ -354,6 +354,40 @@ def test_ensemble_finds_signal_and_not_noise():
         assert t.loc[m, "ic_tstat_nw"] < 2.5, m          # no 'skill' on pure noise
 
 
+def test_v11_options_find_signal_not_noise_and_use_only_the_past():
+    """v1.1 candidates (ranking-aware loss, 3-5 year trend inputs, risk-adjusted target): each still finds a planted
+    signal and shows no skill on noise; ranking-loss batches hold whole dates; long-term inputs use past prices only."""
+    pytest.importorskip("torch")
+    from src.models.ensemble import MLPForecaster
+    d = np.repeat(np.arange(50), 37)                                   # 50 dates x 37 stocks
+    batches = MLPForecaster._date_batches(d, 200, np.random.default_rng(0))
+    assert sorted(np.concatenate([np.concatenate(b) for b in batches]).tolist()) == list(range(len(d)))
+    for b in batches:
+        for grp in b:
+            assert len(np.unique(d[grp])) == 1 and len(grp) == 37          # every group = one complete date
+    for kw in ({"loss": "rankmix"}, {"use_long": True}, {"target": "riskadj"}):
+        good = run("synthetic", "momentum", models=("random_walk", "mlp"), n_stocks=30, train_step=5,
+                   name="pytest_v11_m", verbose=False, **kw)
+        t = good["metrics"].set_index("model")
+        assert t.loc["mlp", "rank_ic"] > 0.03 and t.loc["mlp", "ic_tstat_nw"] > 3, kw
+        noise = run("synthetic", "none", models=("random_walk", "mlp"), n_stocks=30, train_step=5,
+                    name="pytest_v11_n", verbose=False, **kw)
+        assert noise["metrics"].set_index("model").loc["mlp", "ic_tstat_nw"] < 2.5, kw
+    # long-term inputs on date t do not change when prices after t change
+    from scripts.run_experiment import build_panel, load_prices
+    from src.config import load_settings
+    s = load_settings()
+    px = load_prices("synthetic", "none", 12, s["benchmark"], False)
+    cut = px["date"].sort_values().unique()[-300]
+    a, _ = build_panel(px, s, "synthetic", False, use_long=True)
+    later = px.copy()
+    later.loc[later["date"] > cut, "adj_close"] *= np.random.default_rng(1).uniform(0.5, 2.0, (later["date"] > cut).sum())
+    b, _ = build_panel(later, s, "synthetic", False, use_long=True)
+    ka = a[a["date"] <= cut].set_index(["date", "ticker"])[["lt_ret_3y", "lt_ret_5y"]].sort_index()
+    kb = b[b["date"] <= cut].set_index(["date", "ticker"])[["lt_ret_3y", "lt_ret_5y"]].sort_index()
+    assert ka.notna().sum().min() > 0 and np.allclose(ka.fillna(9).values, kb.fillna(9).values)
+
+
 def test_yahoo_rebuilds_raw_prices_around_splits():
     """Yahoo 'Close' is split-adjusted; we must rebuild the raw traded price like Tiingo's 'close'."""
     from src.ingest.yahoo import to_tiingo_format

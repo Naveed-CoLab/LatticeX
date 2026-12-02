@@ -64,7 +64,8 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
                 use_news: bool = False, use_fund: bool = False, use_sectors: bool = False,
                 use_kronos: bool = False, kronos_model: bool = False,
                 use_timesfm: bool = False, timesfm_model: bool = False,
-                raw_prices: pd.DataFrame | None = None, fundamentals: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list]:
+                raw_prices: pd.DataFrame | None = None, fundamentals: pd.DataFrame | None = None,
+                use_long: bool = False, risk_target: bool = False) -> tuple[pd.DataFrame, list]:
     """raw_prices / fundamentals: tables to use instead of the files in data/clean. Daily scoring passes the
     recent, extended tables here so that research and daily use build features with exactly the same code."""
     universe = load_universe() if source == "real" else None
@@ -118,6 +119,28 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
                 panel = panel.merge(e, on=["date", "sector_etf"], how="left")
                 panel[f"ys_{hh}"] = panel[f"y_{hh}"] - panel["_ey"]
                 panel = panel.drop(columns="_ey")
+    if use_long or risk_target:
+        px = prices[["date", "ticker", "adj_close"]].sort_values(["ticker", "date"])
+        gp = px.groupby("ticker", sort=False)["adj_close"]
+        extra = px[["date", "ticker"]].copy()
+        if use_long:
+            # long-run trend, skipping the latest year (12-month momentum already covers it): years 1-3 and 1-5 back
+            for name, back in LONG_FEATURES.items():
+                extra[name] = gp.shift(252) / gp.shift(back) - 1
+        if risk_target:
+            lr = np.log(px["adj_close"]).groupby(px["ticker"], sort=False).diff()
+            extra["_vol60"] = lr.groupby(px["ticker"], sort=False).rolling(60, min_periods=40).std().reset_index(level=0, drop=True)
+        panel = panel.merge(extra, on=["date", "ticker"], how="left")
+        if use_long:
+            for name in LONG_FEATURES:                 # ranked across stocks on each date, like every other input
+                panel[name] = panel.groupby(["date", "asset"])[name].rank(pct=True) - 0.5
+            feature_cols += list(LONG_FEATURES)
+        if risk_target:
+            # what the model learns: excess return per unit of the stock's own recent volatility (known at t),
+            # so a volatile stock is not pushed down merely for being volatile. Scoring still uses y (vs SPY).
+            for hh in s["horizons"]:
+                panel[f"yr_{hh}"] = panel[f"y_{hh}"] / (panel["_vol60"] * np.sqrt(hh))
+            panel = panel.rename(columns={"_vol60": "risk_vol60"})
     if use_news and source == "real":
         arts_f, scored_f = path("clean") / "news_articles.parquet", path("clean") / "news_scored.parquet"
         if not (arts_f.exists() and scored_f.exists()):
@@ -131,6 +154,7 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
     return panel.reset_index(drop=True), feature_cols
 
 
+LONG_FEATURES = {"lt_ret_3y": 756, "lt_ret_5y": 1260}   # trading days back to the start of the window
 ENSEMBLE_MEMBERS = ("xgboost", "mlp")   # one tree model + one neural net: least correlated pair (see docs/decisions.md)
 TRAINED = ("xgboost", "lightgbm", "mlp", "ridge")
 
@@ -141,7 +165,7 @@ def make_model(name: str, s: dict, objective: str = "regression"):
     if name == "lightgbm":
         return LGBMForecaster()
     if name == "mlp":
-        return MLPSeeds()
+        return MLPSeeds(loss=s.get("mlp_loss", "mse"))
     if name == "ridge":
         return RidgeForecaster()
     raise ValueError(name)
@@ -187,19 +211,22 @@ def fit_shrunk(name: str, train: pd.DataFrame, y_col: str, feats: list, s: dict,
 def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), horizon=None,
         n_stocks=60, train_step=1, name=None, verbose=True, asset="stock", use_macro=False,
         shrink=True, use_news=False, start_year=None, use_fund=False, use_sectors=False,
-        objective="regression", use_kronos=False, use_timesfm=False, target="spy", holdout_test=False) -> dict:
+        objective="regression", use_kronos=False, use_timesfm=False, target="spy", holdout_test=False,
+        loss="mse", use_long=False) -> dict:
     s = load_settings()
+    s["mlp_loss"] = loss                               # "mse" (v1.0) or "rankmix" (squared error + ranking, v1.1 test)
     h = horizon or s["main_horizon"]
     y, end_col = f"y_{h}", f"target_end_{h}"
     if target == "sector" and not use_sectors:
         raise SystemExit("--target sector needs --sectors (the sector of each stock comes from the sector step)")
-    yt = f"ys_{h}" if target == "sector" else y    # what the models LEARN; scoring always uses y (excess vs SPY)
+    yt = {"sector": f"ys_{h}", "riskadj": f"yr_{h}"}.get(target, y)   # what the models LEARN; scoring always uses y (vs SPY)
     t0 = time.time()
 
     prices = load_prices(source, signal, n_stocks, s["benchmark"], verbose)
     panel, feats = build_panel(prices, s, source, use_macro, use_news, use_fund, use_sectors,
                                use_kronos, kronos_model="kronos" in models,
-                               use_timesfm=use_timesfm, timesfm_model="timesfm" in models)
+                               use_timesfm=use_timesfm, timesfm_model="timesfm" in models,
+                               use_long=use_long, risk_target=target == "riskadj")
     panel = panel[panel["asset"] == asset].reset_index(drop=True)
     if panel.empty:
         raise SystemExit(f"No rows for asset type '{asset}'. Check the 'type' column in config/universe.csv.")
@@ -241,7 +268,11 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
             raw = model.predict(test[feats])
             if m == "xgboost" and objective == "rank":
                 raw = raw - pd.Series(raw).groupby(test["date"].values).transform("mean").values
-            trained[m] = (k * raw, raw, k, getattr(model, "val_ic", float("nan")))
+            pred_m = k * raw
+            if target == "riskadj":                    # back to return units (for error scores); the order is kept
+                vol = test["risk_vol60"].fillna(test["risk_vol60"].median()).values
+                pred_m = pred_m * vol * np.sqrt(h)
+            trained[m] = (pred_m, raw, k, getattr(model, "val_ic", float("nan")))
             if m == "xgboost":
                 importances.append(model.importance().rename(f.year))
             shrinks.append({"fold": f.year, "k": k, "model": m, "val_ic": trained[m][3]})
@@ -288,7 +319,7 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
                .unstack("model"))
 
     tag = (f"{source}{'_' + signal if source == 'synthetic' else ''}_{asset}_h{h}"
-           f"{'_fund' if use_fund else ''}{'_sect' if use_sectors else ''}{'_kron' if use_kronos else ''}{'_tfm' if use_timesfm else ''}{'_sectgt' if target == 'sector' else ''}{'_rank' if objective == 'rank' else ''}{'_macro' if use_macro else ''}{'_news' if use_news else ''}{f'_from{start_year}' if start_year else ''}{'_HOLDOUT' if holdout_test else ''}")
+           f"{'_fund' if use_fund else ''}{'_sect' if use_sectors else ''}{'_kron' if use_kronos else ''}{'_tfm' if use_timesfm else ''}{'_sectgt' if target == 'sector' else ''}{'_risktgt' if target == 'riskadj' else ''}{'_long' if use_long else ''}{'_rankloss' if loss == 'rankmix' else ''}{'_rank' if objective == 'rank' else ''}{'_macro' if use_macro else ''}{'_news' if use_news else ''}{f'_from{start_year}' if start_year else ''}{'_HOLDOUT' if holdout_test else ''}")
     out = path("results") / (name or f"{datetime.now():%Y%m%d_%H%M}_{tag}")
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / "metrics.csv", index=False)
@@ -300,7 +331,7 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
     (out / "dm_tests.json").write_text(json.dumps(dm, indent=2))
     (out / "config.json").write_text(json.dumps({
         "source": source, "signal": signal, "asset": asset, "horizon": h, "models": list(models),
-        "features": feats, "macro": use_macro, "news": use_news, "fundamentals": use_fund, "sectors": use_sectors, "kronos": use_kronos, "timesfm": use_timesfm, "target": target, "objective": objective, "start_year": start_year, "shrink": shrink, "train_step": train_step,
+        "features": feats, "macro": use_macro, "news": use_news, "fundamentals": use_fund, "sectors": use_sectors, "kronos": use_kronos, "timesfm": use_timesfm, "target": target, "objective": objective, "loss": loss, "long_term": use_long, "start_year": start_year, "shrink": shrink, "train_step": train_step,
         "holdout_test": holdout_test, "n_tickers": int(panel["ticker"].nunique()), "settings": s}, indent=2, default=str))
 
     if verbose:
@@ -337,7 +368,10 @@ if __name__ == "__main__":
     p.add_argument("--sectors", action="store_true", help="add sector momentum + within-sector ranks")
     p.add_argument("--rank", action="store_true", help="train XGBoost to rank stocks per date (rank:pairwise)")
     p.add_argument("--kronos", action="store_true", help="add Kronos forecasts as features (needs kronos_forecasts.parquet)")
-    p.add_argument("--target", choices=["spy", "sector"], default="spy",
+    p.add_argument("--loss", choices=["mse", "rankmix"], default="mse",
+                   help="neural net training loss: squared error (v1.0) or squared error + ranking of stocks per date")
+    p.add_argument("--long-term", action="store_true", help="add 3- and 5-year trend inputs (skipping the latest year)")
+    p.add_argument("--target", choices=["spy", "sector", "riskadj"], default="spy",
                    help="what models learn: excess vs SPY (default) or vs the stock's own sector ETF (scored vs SPY either way)")
     p.add_argument("--timesfm", action="store_true", help="add TimesFM forecasts as features (needs timesfm_forecasts.parquet)")
     p.add_argument("--start-year", type=int, help="first test year (e.g. the first year with news coverage)")
@@ -356,5 +390,5 @@ if __name__ == "__main__":
     run(a.data, a.signal, tuple(a.models), a.horizon, a.n_stocks, a.train_step, a.name,
         asset=a.asset, use_macro=a.macro, shrink=not a.no_shrink, use_news=a.news,
         start_year=a.start_year, use_fund=a.fundamentals, use_sectors=a.sectors,
-        objective="rank" if a.rank else "regression", use_kronos=a.kronos, use_timesfm=a.timesfm, target=a.target,
+        objective="rank" if a.rank else "regression", use_kronos=a.kronos, use_timesfm=a.timesfm, target=a.target, loss=a.loss, use_long=a.long_term,
         holdout_test=a.holdout)
