@@ -69,7 +69,8 @@ from src.config import ROOT, path
 
 DATA_SLUG, SECRETS_SLUG = "latticeiq-data", "latticeiq-secrets"
 DATA_FILES = ["prices.parquet", "macro.parquet", "news_articles.parquet", "news_scored.parquet",
-              "fundamentals.parquet", "kronos_forecasts.parquet", "timesfm_forecasts.parquet", "sec_events.parquet"]
+              "fundamentals.parquet", "kronos_forecasts.parquet", "timesfm_forecasts.parquet", "sec_events.parquet",
+              "insider_trades.parquet"]
 SECRET_KEYS = ["BENZINGA_API_KEY", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT"]
 CODE_DIRS = ["src", "scripts", "config"]
 
@@ -311,6 +312,16 @@ def download(name: str, wait: bool = True, poll_minutes: int = 2, variant: str =
                     if m.exists():
                         print(f"\n{item.name}\n{pd.read_csv(m).round(4).to_string(index=False)}")
     for f in sorted((base / "models").glob("*.npz")) if (base / "models").exists() else []:
+        # a new model never replaces the one in use directly: it waits in models\candidates until it passes the checks
+        from src.models import production, versions
+        if f.name == production.MODEL.name and production.MODEL.exists():
+            meta, _ = production.load(f)
+            versions.CANDIDATES.mkdir(parents=True, exist_ok=True)
+            dest = versions.CANDIDATES / f"{versions.model_id(meta)}.npz"
+            shutil.copy2(f, dest)
+            print(f"  -> models\\candidates\\{dest.name}. Check it and put it in use with:\n"
+                  f"     python -m scripts.model_versions promote models\\candidates\\{dest.name} --today")
+            continue
         (ROOT / "models").mkdir(exist_ok=True)
         shutil.copy2(f, ROOT / "models" / f.name)
         print(f"  -> models\\{f.name} ({f.stat().st_size / 1e3:.0f} KB). The dashboard uses it from its next start: "

@@ -2,7 +2,7 @@
 
 This page tells the whole project as one sequence of steps: what we set out to do, what we did at each step, what came out, where the evidence is, and what is still ahead. It is written for a supervisor, a reviewer or a new team member, and it is updated whenever a step changes state.
 
-_Last updated: 19 Nov 2026._
+_Last updated: 1 Dec 2026._
 
 **In one paragraph.** LatticeIQ ranks every S&P 500 stock by how it is likely to do against the market (SPY) over the next 5, 20 and 60 trading days, and gives a calibrated range for where each price could be. The ranking model (v1.0, a small neural net) has a small but statistically significant edge over 13 test years (2012–2024), measured without any look-ahead on an audited list of index members. It runs every day behind a three-page dashboard, hosted on one AWS server. News sentiment was tested and not added. The model is final, and the 2025–26 data, kept out of every test until then, is being used once: the price ranges passed (18 Nov); the ranking result is pending.
 
@@ -34,9 +34,9 @@ flowchart TD
     classDef done fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef now fill:#fef3c7,stroke:#d97706,color:#78350f
     classDef next fill:#f1f5f9,stroke:#94a3b8,color:#334155
-    class S1,S2,S3,S4,S5,S6,S7,S8,S9,S10,S11 done
+    class S1,S2,S3,S4,S5,S6,S7,S8,S9,S10,S11,S12 done
     class S13 now
-    class S12,S14,S15 next
+    class S14,S15 next
 ```
 
 | # | Step | Status | When |
@@ -52,7 +52,7 @@ flowchart TD
 | 9 | Dashboard | ✅ | 15–19 Nov |
 | 10 | Run it every day (and host it) | ✅ | 16–19 Nov |
 | 11 | Improve the model, one test at a time | ✅ stopped (news not added); the rest is future work | 16–17 Nov |
-| 12 | Live track record | ⏳ | next |
+| 12 | Live track record | ✅ | built 1 Dec; fills in as windows end |
 | 13 | Holdout test, once | 🔄 ranges passed; ranking running | 17 Nov on |
 | 14 | Report and presentation | ⏳ | by 28 Nov |
 | 15 | Before a launch | ⏳ | later |
@@ -84,7 +84,7 @@ flowchart TD
 - A Random Walk baseline that every model must beat.
 - Tests run on every push to GitHub.
 
-**Result.** 52 tests pass today. On random data the model shows no skill (t near 0); on planted momentum it finds it (rank IC 0.10, t 13).
+**Result.** 57 tests pass today. On random data the model shows no skill (t near 0); on planted momentum it finds it (rank IC 0.10, t 13).
 
 **Where.** `tests/test_pipeline.py`, `src/data/synthetic.py`, `src/eval/metrics.py`, [`architecture.md`](architecture.md#point-in-time-rules-no-look-ahead).
 
@@ -223,6 +223,10 @@ The pictures in the [README](../README.md) are screenshots of it.
 | Sector-neutral target | Code written | Run on Kaggle |
 | SEC 8-K events as inputs | Filings downloaded | Write the features, then compare |
 | Finance-pretrained forecaster (FinText Chronos) | ⏳ | Runner and comparison |
+| 3–5 year trend inputs (v1.1) | Promising at 20 days: 0.0225 vs 0.0197, paired t 1.31, 9 of 13 years | 5- and 60-day runs, rule in `decisions.md` |
+| Ranking-aware loss, risk-adjusted target (v1.1) | ❌ 0.0166 and 0.0191 at 20 days | Not adopted |
+| Insider purchases (SEC Form 4) | Data and features built 1 Dec | Download, then compare on Kaggle |
+| Short interest | Deferred | Free history only about 5 years |
 | Crash risk (fall of more than 10% in 20 days) | Code written | Run on Kaggle against a volatility-only model |
 | Recovery after a crash | Code written | Run on Kaggle against the historical rate |
 | Volatility ranges vs quantile XGBoost on universe v2 | ⏳ | One Kaggle run, scored on interval score |
@@ -231,9 +235,11 @@ On 17 Nov the model was declared final so the holdout test could run before the 
 
 **Where.** [`decisions.md`](decisions.md) (v1.1 candidates), [`PROGRESS.md`](PROGRESS.md) (current to-do).
 
-## Step 12. Live track record ⏳
+## Step 12. Live track record ✅ (built 1 Dec)
 
-Score each logged daily forecast once its outcome is known (5, 20, 60 trading days later) and show the running result on the Track record page. This is the only evidence that cannot be affected by any choice we made, because the forecasts are on record before the outcome exists. Needs at least a week of logs to start.
+Every logged daily ranking (since 16 Nov) and price range (since 1 Dec) is scored once its outcome is known (5, 20, 60 trading days later), and the running result is the first section of the Track record page: rank skill, direction right, top and bottom fifth against the S&P 500, and how often the ranges held, with how many days it rests on. This is the only evidence that cannot be affected by any choice we made, because the forecasts are on record before the outcome exists. Code: `src/models/live_record.py`.
+
+Alongside it (1 Dec): the site greys a rank and says why when the stock was ranked on too little data (low confidence) or its price is pinned by a pending takeover, and a retrained model is checked before it replaces the one in use and can be rolled back (`scripts/model_versions.py`).
 
 ## Step 13. Holdout test, once 🔄
 
@@ -262,7 +268,7 @@ Data, method, results with their limits, the data error and how it was handled, 
 
 | Question | How to check |
 |---|---|
-| Is there look-ahead? | `pytest -q` runs 52 tests, including "random data shows no skill"; GitHub Actions runs them on every push |
+| Is there look-ahead? | `pytest -q` runs 57 tests, including "random data shows no skill"; GitHub Actions runs them on every push |
 | Are the numbers real? | Each run's settings and metrics are in `results/<run>/`; runs `20261114_0752`, `0809`, `0827` hold the v1.0 headline numbers |
 | Was the holdout used? | Only once, after the model was final: `holdout_start: "2025-01-01"` in `config/settings.yaml` is enforced by `src/folds.py` (with a test), and the rules and run log are in [`holdout-lock.md`](holdout-lock.md) |
 | What do we claim? | The claims table in the [README](../README.md#what-we-claim-and-what-we-dont): what we say, what we do not, and why |

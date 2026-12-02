@@ -83,6 +83,10 @@ Once the model is trained for daily use (`python -m scripts.kaggle_cloud final-m
 
 **The model's past calls on the chart.** Small green ▲ (ranked in the top fifth) and red ▼ (bottom fifth) marks on the price line, for the chosen look-ahead, weekly. They come from the one-time 2025–26 holdout test (a model trained on data to 2024) and from the daily forecast log since the model went live, so every call was made before its outcome. Pointing at a marked day shows the call and what happened next against the S&P 500; the key under the chart counts how many went the way called, and can hide the marks (remembered).
 
+**Two warnings next to the rank.** *Low confidence* when more than a quarter of the stock's inputs were empty or it has traded under a year (spin-offs, new listings): ranks of such stocks were much less reliable in tests. *Price pinned* when the last 20 days swung far less than the past year, which is what a pending cash takeover does: the rank says little, and the range above the chart says it is too narrow if the deal fails. The rank is greyed in the card, the list and the Overview (marked *). Neither changes a forecast (`src/models/flags.py`).
+
+**Live track record.** The first section of the Track record page scores every forecast the site has published once its window has ended: rankings logged daily since 16 Nov 2026, price ranges since 1 Dec 2026. It shows rank skill, how often the direction against the S&P 500 was right, how often the top and bottom fifth beat it, and how often each range held, with how many days that rests on; until the first window ends it gives the date of the first result (`src/models/live_record.py`).
+
 **Confidence on the ranges.** Each forecast card shows how often that range held on 2025–26 data never used to build it (from `results/*_ranges_HOLDOUT/summary.json`), and the Track record page has the full holdout table.
 
 ## What analysts expect
@@ -121,4 +125,4 @@ The logos are not downloaded into the project or changed: the tickerlogos terms 
 
 ## Not built yet
 
-A live record that scores the logged daily forecasts against what happened, and a chat assistant. Crash risk, recovery odds and news sentiment appear only after they pass their tests (see the main README).
+A chat assistant and accounts. Crash risk, recovery odds and news sentiment appear only after they pass their tests (see the main README).

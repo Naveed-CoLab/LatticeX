@@ -394,8 +394,10 @@ def main() -> None:
         rank = None
     if rank:
         print(f"Model ranks for {rank['n']} stocks (model trained on data to {rank['model']['trained_through']})")
+    from src.models import flags, live_record
     track = {"asof": f"{asof:%Y-%m-%d}", "calibrated_to": f"{CALIB_END:%Y-%m-%d}", "ranges": ranges,
              "ranking": ranking_record(), "holdout": holdout_record(),
+             "live": live_record.score(live.load() if source == "live" else None),
              "model": {**rank["model"], "n": rank["n"]} if rank else None}
     (out / "track.json").write_text(json.dumps(track), encoding="utf-8")
 
@@ -412,7 +414,7 @@ def main() -> None:
         from src.ingest.sec_events import describe
         words = describe
 
-    index = []
+    index, range_log = [], []
     calls = past_calls(px, stock_rows(funds, ["SPY"]), asof - pd.to_timedelta(a.candles * 7 // 5 + 7, unit="D"))
     if calls:
         print(f"Past calls of the model on the charts: {sum(len(v) for x in calls.values() for v in x.values()):,} "
@@ -454,6 +456,10 @@ def main() -> None:
             earn = bool(nxt is not None and nxt <= end + vr.EARN_TOL)
             rng[str(h)] = {"end": f"{end:%Y-%m-%d}", "earn": earn,
                            **vr.ranges_today(price, {**today, "earn": earn}, h, fits[h])}
+            if own == asof:                                     # the live record: today's ranges, before the outcome
+                b = rng[str(h)]["bands"]
+                range_log.append({"ticker": t, "horizon": h, "close": price,
+                                  **{f"{s}{lv}": b[lv][i] for lv in ("50", "80", "90") for i, s in ((0, "lo"), (1, "hi"))}})
         hist, filings = [], []
         if e is not None:
             hist = earnings_moves(d["date"].to_numpy(), d["adj_close"].to_numpy(), e[e["ev_earnings"].astype(bool)])
@@ -470,6 +476,14 @@ def main() -> None:
                  "low": round(float(d["low"].iloc[-1]), nd),
                  "hi52": round(float((yr["high"].to_numpy() * ky).max()), nd), "lo52": round(float((yr["low"].to_numpy() * ky).min()), nd),
                  "avgvol": int(d["volume"].tail(20).mean()), "chg5": back(5), "chg20": back(20), "chg252": back(252)}
+        warn = {}
+        if rank and t in rank.get("inputs", {}):
+            lc = flags.low_confidence(*rank["inputs"][t])
+            if lc:
+                warn["low_confidence"] = lc
+        pin = flags.pinned(adj)
+        if pin:
+            warn["pinned"] = pin
         flag = next(({"date": f["date"], "what": f["key"] or f["what"]} for f in filings
                      if f["sev"] >= 2 and pd.Timestamp(f["date"]) >= asof - pd.to_timedelta(45, unit="D")), None)
         stock = {"t": t, "name": names.get(t, t), "asof": f"{d['date'].iloc[-1]:%Y-%m-%d}", "price": round(price, nd),
@@ -479,7 +493,7 @@ def main() -> None:
                               "reported": f"{reported:%Y-%m-%d}" if reported is not None else None,
                               "history": hist, "typical": typical},
                  "filings": filings, "sector": info.get(t, {}).get("sector"), "calls": calls.get(t),
-                 "industry": info.get(t, {}).get("industry"),
+                 "industry": info.get(t, {}).get("industry"), "warn": warn or None,
                  "rank": ({h: {"pos": v[0], "pct": v[1], "exp": v[2]} for h, v in rank["stocks"][t].items()}
                           if rank and t in rank["stocks"] else None)}
         (out / "stocks" / f"{t}.json").write_text(json.dumps(stock, separators=(",", ":")), encoding="utf-8")
@@ -488,6 +502,7 @@ def main() -> None:
                       "w": {h: rng[h]["half"]["80"] for h in rng}, "earn": {h: rng[h]["earn"] for h in rng},
                       "next_earn": stock["earnings"]["next"], "reported": stock["earnings"]["reported"], "chg5": stats["chg5"], "chg20": stats["chg20"],
                       "flag": flag, "spark": [round(float(x), 3) for x in sp],
+                      "lc": 1 if "low_confidence" in warn else None, "pin": 1 if "pinned" in warn else None,
                       "rk": {h: v["pct"] for h, v in stock["rank"].items()} if stock["rank"] else None})
     market = []
     for t, label in MARKET.items():
@@ -506,6 +521,8 @@ def main() -> None:
                                                  "built": f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%dT%H:%M:%SZ}",
                                                  "horizons": list(vr.HORIZONS),
                                                  "market": market, "stocks": index}, separators=(",", ":")), encoding="utf-8")
+    if source == "live" and not a.limit and out == OUT:
+        live_record.log_ranges(asof, range_log)
     print(f"Wrote {len(index)} stocks to {out}  ->  python -m scripts.run_dashboard")
 
 

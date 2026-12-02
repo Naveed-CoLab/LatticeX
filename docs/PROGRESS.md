@@ -1,6 +1,6 @@
 # LatticeIQ — Progress & TODO
 
-_Last updated: 19 Nov 2026 · Owner: project lead (all roles)_
+_Last updated: 1 Dec 2026 · Owner: project lead (all roles)_
 Rule: update this file every time something is finished, decided or found. Newest log entries at the top.
 **New to the project?** Read [`project-flow.md`](project-flow.md) first: the whole project as one step-by-step story with the status of each step. This file is the working to-do list and the day-by-day log.
 
@@ -23,7 +23,7 @@ Rule: update this file every time something is finished, decided or found. Newes
 | 9 | Dashboard | ✅ |
 | 10 | Run it every day (live prices, train once / score daily, forecast log) | ✅ |
 | 11 | Improve the model, one test at a time | ✅ stopped 17 Nov (news ❌); the rest is future work |
-| 12 | Live track record from the forecast log | ⏳ |
+| 12 | Live track record from the forecast log | ✅ built 1 Dec (Track record page, first section); fills in as windows end |
 | 13 | Holdout test 2025–26, once | 🔄 ranges ✅ passed 18 Nov; ranking running |
 | 14 | Report and presentation | ⏳ by 28 Nov |
 | 15 | Before a launch | ⏳ |
@@ -32,16 +32,17 @@ Rule: update this file every time something is finished, decided or found. Newes
 
 1. [ ] **Rotate keys** pasted in chat (Benzinga, FRED, Hugging Face, Tiingo, Kaggle, Alpaca) and update `.env`. Then delete the `Claude outputs` folder on the PC (it holds old copies of `.env`; it is never committed).
 2. [x] **Published and hosted:** GitHub up to date; AWS Lightsail server since 18 Nov, open without a login since 19 Nov (`deploy/aws/README.md`). Still to do on the server: Alpaca keys in `.env` for real-time prices.
-3. [x] **News:** tested 17 Nov, not added (+0.003, paired t 1.29 / 0.83; `results.md` 5e). Next in the same slot: **insider purchases** from SEC Form 4.
+3. [x] **News:** tested 17 Nov, not added (+0.003, paired t 1.29 / 0.83; `results.md` 5e).
+3a. [ ] **Insider purchases (SEC Form 4):** code built 1 Dec. Run `python -m src.ingest.insiders`, `python -m scripts.kaggle_cloud upload-data`, then the 20-day comparison with `--insiders` (rule in `decisions.md`). If adopted, daily use needs the SEC's daily Form 4 feed.
 4. [ ] **Sector-neutral target** on Kaggle (`--target sector`) vs v1.0.
 5. [ ] **Price ranges on universe v2:** 5 and 20 days ran on 15 Nov (results to write up); 60 days failed on a typo, rerun: `python -m scripts.kaggle_cloud brackets "--data real --fundamentals --horizon 60"`. Then compare with the volatility range model.
 6. [ ] **Crash risk and recovery** on real data (`kaggle_cloud crash ...`, `kaggle_cloud recovery ...`).
-7. [ ] **Live track record:** score `data/live/forecasts/` against outcomes once a week of logs exists; show on the Track record page.
+7. [x] **Live track record:** built 1 Dec (`src/models/live_record.py`); ranges logged daily from 1 Dec.
 8. [ ] **Weekly fundamentals refresh** (`python -m src.ingest.edgar`); scoring uses fundamentals as of the last download.
 9. [ ] SEC 8-K events as model inputs (filings already downloaded).
 10. [ ] FinText finance-pretrained Chronos: runner and comparison.
 11. [ ] ARIMA baseline (for the report).
-12. [ ] Retrain the daily model monthly or quarterly: `python -m scripts.kaggle_cloud final-model`.
+12. [ ] Retrain the daily model monthly: `python -m scripts.kaggle_cloud final-model`, then `python -m scripts.model_versions promote models\candidates\<file> --today` (checks, archive, rollback built 1 Dec).
 13. [ ] **Holdout test**, once: ranges ✅ passed 18 Nov. Ranking: `python -m scripts.kaggle_cloud download holdout --cpu`, then score it against `holdout-lock.md` section 5 and fill `results.md` 8b.
 14. [ ] **Report and slides.**
 
@@ -51,7 +52,7 @@ Rule: update this file every time something is finished, decided or found. Newes
 - [ ] Hosting, accounts, API; chat assistant that explains the model's forecast.
 - [ ] Long-short backtest after trading costs.
 - [ ] Securities lawyer review of every performance statement; no buy/sell suggestions.
-- [ ] Regime models; insider trading (Form 4), short interest, option-implied volatility as inputs.
+- [ ] Regime models; short interest (free history only about 5 years: deferred) and option-implied volatility (paid vendor) as inputs.
 
 ---
 
@@ -82,6 +83,13 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 ---
 
 ## Work log (newest first)
+
+### 1 Dec 2026 — Product: live track record, two warnings, model versions; insider data built
+- **Live track record** (`src/models/live_record.py`, first section of the Track record page): every daily ranking since 16 Nov and every price range from 1 Dec is scored once its 5-, 20- or 60-day window has ended: rank skill (rank IC × 100), direction right, how often the top and bottom fifth beat the S&P 500, and how often the 50 / 80 / 90% ranges held. Ranges are scored in the prices of their own day, so a later split cannot spoil the record. Until a window ends the page says when the first result is due. This is the one test no choice of ours could have shaped.
+- **Two warnings** (`src/models/flags.py`): *low confidence* when more than a quarter of a stock's inputs are empty or it has traded under a year (the spin-offs HONA and FDXF); *price pinned* when the last 20 days swung under 35% as much as the past year and under 12% a year (a pending cash takeover: AES, Bio-Techne). The rank is greyed and a note says why; the pinned note also says the range is too narrow if the deal fails. Neither changes a forecast.
+- **Model versions** (`src/models/versions.py`, `scripts/model_versions.py`): a retrained model from Kaggle now waits in `models/candidates/`; `promote` runs the checks (same inputs, newer data, skill per horizon not more than 0.01 below the model in use, sane outputs, and with `--today` a rank correlation of at least 0.5 with today's ranks), keeps the old model in `models/archive/` and logs it in `models/history.json`; `rollback` undoes it. Nothing is deleted.
+- **Insider purchases (SEC Form 4):** download, parsing (officers and directors only, open-market buys P and sales S, counted from the day after filing) and four features (`ins_buyers_90`, `ins_buy_30`, `ins_sell_90`, `ins_net_90`) built and tested; `--insiders` in `run_experiment.py`. Waiting for the download and the Kaggle comparison.
+- **Short interest:** deferred. FINRA's free exchange-listed history goes back only about five years, too short for the 2012–2024 test. **Options implied volatility:** needs a paid vendor.
 
 ### 1 Dec 2026 — v1.1 tests at 20 days: long-term trend inputs promising, the other two out
 - One Kaggle GPU job, v1.0 rerun alongside (reproduced exactly: 0.0197). Ranking-aware loss 0.0166 (paired t −0.80) OUT; risk-adjusted target 0.0191 (−0.18) OUT; **3–5 year trend inputs 0.0225 (t 3.75), paired t 1.31, better in 9 of 13 years, gain all in 2019–2024**; top fifth beat SPY 50.2%. Not adopted on 20 days alone (same bar that kept news out). Adoption rule for the 5- and 60-day runs written into `decisions.md` before running. Tables: `results.md` 5f.

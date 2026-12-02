@@ -388,6 +388,69 @@ def test_v11_options_find_signal_not_noise_and_use_only_the_past():
     assert ka.notna().sum().min() > 0 and np.allclose(ka.fillna(9).values, kb.fillna(9).values)
 
 
+def test_insider_trades_parse_match_and_count_only_after_filing():
+    """SEC Form 4 data set -> purchases/sales; matched to our tickers by company number or, failing that, by the
+    filed ticker only while it was an index member; a trade counts from the day after its FILING, not its trade date."""
+    import io, zipfile
+    from src.ingest.insiders import parse_zip
+    from src.features.insiders import insider_features, match, ticker_cik
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("SUBMISSION.tsv", "ACCESSION_NUMBER\tFILING_DATE\tISSUERCIK\tISSUERTRADINGSYMBOL\tDOCUMENT_TYPE\n"
+                   "a1\t05-MAR-2020\t111\tAAA\t4\na2\t10-MAR-2020\t222\tbbb.b\t4\na3\t12-MAR-2020\t111\tAAA\t3\n"
+                   "a4\t20-MAR-2020\t333\tOLD\t4\n")
+        z.writestr("REPORTINGOWNER.tsv", "ACCESSION_NUMBER\tRPTOWNERCIK\tRPTOWNER_RELATIONSHIP\n"
+                   "a1\t9\tDirector,Officer\na2\t8\tTenPercentOwner\na3\t9\tOfficer\na4\t7\tDirector\n")
+        z.writestr("NONDERIV_TRANS.tsv", "ACCESSION_NUMBER\tTRANS_DATE\tTRANS_CODE\tTRANS_SHARES\tTRANS_PRICEPERSHARE\tTRANS_ACQUIRED_DISP_CD\n"
+                   "a1\t02-MAR-2020\tP\t100\t10\tA\na1\t02-MAR-2020\tM\t50\t0\tA\na2\t09-MAR-2020\tS\t10\t5\tD\n"
+                   "a3\t11-MAR-2020\tP\t1\t1\tA\na4\t19-MAR-2020\tP\t5\t2\tA\n")
+    tr = parse_zip(buf.getvalue())
+    assert list(tr["accession"]) == ["a1", "a2", "a4"]             # option exercise (M) and Form 3 left out
+    assert tr.loc[0, "value"] == 1000 and tr.loc[0, "insider"] and not tr.loc[1, "insider"] and tr.loc[1, "symbol"] == "BBB-B"
+    cmap = ticker_cik(pd.DataFrame({"ticker": ["AAA", "BBB-B"], "cik": [111, 222]}))
+    spells = pd.DataFrame({"ticker": ["OLD"], "start": [pd.Timestamp("2010-01-01")], "end": [pd.Timestamp("2015-01-01")]})
+    m = match(tr, cmap, spells)
+    assert set(m["ticker"]) == {"AAA", "BBB-B"}                     # 'OLD' was filed after it left the index: not ours
+    idx = pd.DataFrame({"date": pd.to_datetime(["2020-03-05", "2020-03-06", "2020-06-10", "2020-03-06"]),
+                        "ticker": ["AAA", "AAA", "AAA", "BBB-B"]})
+    f = insider_features(m, idx, rank=False)
+    assert f.loc[0, "ins_buyers_90"] == 0                          # filed 5 Mar: not usable on 5 Mar
+    assert f.loc[1, "ins_buyers_90"] == 1 and np.isclose(f.loc[1, "ins_buy_30"], np.log1p(1000)) and f.loc[1, "ins_net_90"] == 1
+    assert f.loc[2, "ins_buyers_90"] == 0 and f.loc[2, "ins_buy_30"] == 0   # more than 90 days later: gone
+    assert f.loc[3, "ins_buyers_90"] == 0 and f.loc[3, "ins_sell_90"] == 0  # a 10% holder is not an insider here
+
+
+def test_live_record_scores_only_finished_windows(tmp_path, monkeypatch):
+    """The live record scores each logged forecast once its window has ended, against SPY; unfinished windows
+    are left out and dated; a split after a range was logged does not count as a miss."""
+    from src.models import live_record as lr
+    monkeypatch.setattr(lr, "RANKS", tmp_path / "f"); monkeypatch.setattr(lr, "RANGES", tmp_path / "r")
+    days = pd.bdate_range("2026-11-02", periods=12)
+    tick = [f"S{i:02d}" for i in range(25)]
+    rows = []
+    for d_i, d in enumerate(days):
+        rows.append({"ticker": "SPY", "date": d, "close": 100.0, "adj_close": 100.0})
+        for k, tk in enumerate(tick):
+            g = 1 + 0.001 * (k - 12) * d_i                           # higher k = did better than the market
+            # today's file is split-adjusted: S24 traded at 100 x g before a 2-for-1 split on day 8, the file says 50 x g
+            rows.append({"ticker": tk, "date": d, "close": 50 * g, "adj_close": 50 * g})
+    px = pd.DataFrame(rows)
+    (tmp_path / "f").mkdir()
+    for d in days[:2]:
+        pd.DataFrame({"asof": f"{d:%Y-%m-%d}", "ticker": tick, "horizon": 5, "score": range(25),
+                      "pct": [(i + 1) / 25 for i in range(25)]}).to_csv(tmp_path / "f" / f"{d:%Y-%m-%d}.csv", index=False)
+    pd.DataFrame({"asof": f"{days[-1]:%Y-%m-%d}", "ticker": tick, "horizon": 5, "score": range(25),
+                  "pct": [(i + 1) / 25 for i in range(25)]}).to_csv(tmp_path / "f" / f"{days[-1]:%Y-%m-%d}.csv", index=False)
+    lr.log_ranges(days[2], [{"ticker": "S24", "horizon": 5, "close": 100.0 * (1 + 0.012 * 2),   # in pre-split dollars
+                             "lo50": 1, "hi50": 2, "lo80": 95.0, "hi80": 115.0, "lo90": 90.0, "hi90": 120.0}])
+    out = lr.score(px)
+    r = out["ranking"]["5"]
+    assert r["days"] == 2 and r["forecasts"] == 50 and r["rank_ic"] > 0.99          # the last day's window has not ended
+    assert r["top20_beat"] == 1.0 and r["bottom20_beat"] == 0.0
+    assert out["since"] == f"{days[0]:%Y-%m-%d}" and out["next"]["5"] > f"{days[-1]:%Y-%m-%d}"
+    assert out["ranges"]["5"]["held"]["80"] == 1.0 and out["ranges"]["5"]["held"]["50"] == 0.0   # split undone
+
+
 def test_yahoo_rebuilds_raw_prices_around_splits():
     """Yahoo 'Close' is split-adjusted; we must rebuild the raw traded price like Tiingo's 'close'."""
     from src.ingest.yahoo import to_tiingo_format
@@ -1097,3 +1160,54 @@ def test_market_clock_from_alpaca_knows_holidays(monkeypatch):
                                              "next_open": "2026-11-27T09:30:00-05:00", "next_close": "2026-11-27T13:00:00-05:00"})
     st = live.market_state()                                    # Thanksgiving: a weekday, but closed
     assert st["open"] is False and st["next_open"] == "2026-11-27T14:30:00Z" and st["clock"] == "alpaca"
+
+
+def test_flags_low_confidence_and_pinned_price():
+    from src.models import flags
+    assert flags.low_confidence(0.05, 600) is None
+    lc = flags.low_confidence(0.40, 120)
+    assert lc and len(lc["why"]) == 2 and lc["days"] == 120
+    rng = np.random.default_rng(1)
+    normal = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, 300)))             # about 32% a year throughout
+    assert flags.pinned(normal) is None
+    deal = normal.copy()
+    deal[-20:] = deal[-21] * np.exp(np.cumsum(rng.normal(0, 0.002, 20)))    # last month: almost still
+    p = flags.pinned(deal)
+    assert p and p["ratio"] < 0.35 and p["vol20"] < 0.12
+    assert flags.pinned(normal[:50]) is None                                # too short to judge
+
+
+def test_model_versions_promote_only_after_checks_and_roll_back(tmp_path, monkeypatch):
+    from src.models import production as prod
+    from src.models import versions as v
+    monkeypatch.setattr(prod, "MODEL", tmp_path / "latticeiq_v1.npz")
+    for name, val in (("DIR", tmp_path), ("CANDIDATES", tmp_path / "candidates"), ("ARCHIVE", tmp_path / "archive"),
+                      ("HISTORY", tmp_path / "history.json")):
+        monkeypatch.setattr(v, name, val)
+    rng = np.random.default_rng(0)
+    feats = [f"f{i}" for i in range(6)]
+
+    def make(file, through, ics, features=feats):
+        net = [{"W": [rng.normal(size=(4, len(features))), rng.normal(size=(1, 4))], "b": [np.zeros(4), np.zeros(1)],
+                "mu": 0.0, "sd": 1.0}]
+        meta = {"name": "LatticeIQ", "version": "1.0", "features": features, "trained_through": through,
+                "created": f"{through}T05:00:00Z", "horizons": {str(h): {"k": 0.5, "val_ic": ic} for h, ic in zip((5, 20), ics)}}
+        meta["id"] = v.model_id(meta)
+        prod.save({5: net, 20: net}, meta, file)
+        return meta["id"]
+
+    first = make(prod.MODEL, "2026-10-30", (0.03, 0.04))
+    good = make(tmp_path / "good.npz", "2026-11-27", (0.029, 0.045))
+    worse = make(tmp_path / "worse.npz", "2026-11-27", (0.01, 0.045))           # 5-day skill fell by 0.02
+    other = make(tmp_path / "other.npz", "2026-11-27", (0.03, 0.04), feats + ["f6"])
+    older = make(tmp_path / "older.npz", "2026-09-30", (0.03, 0.04))
+    assert all(ok for _, ok, _ in v.check(tmp_path / "good.npz"))
+    for f, name in (("worse", "skill 5d"), ("other", "same inputs"), ("older", "newer data")):
+        assert not dict((n, o) for n, o, _ in v.check(tmp_path / f"{f}.npz"))[name]
+    assert not v.promote(tmp_path / "worse.npz") and v.model_id(prod.load()[0]) == first     # refused: unchanged
+    assert v.promote(tmp_path / "good.npz") and v.model_id(prod.load()[0]) == good
+    assert (tmp_path / "archive" / f"{first}.npz").exists()
+    assert v.rollback() and v.model_id(prod.load()[0]) == first
+    assert not v.rollback()                                                  # nothing before the first model
+    assert [e["action"] for e in v.history()] == ["promote", "rollback"]
+    assert other and older and worse

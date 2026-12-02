@@ -123,6 +123,8 @@ def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str |
             "trained_through": f"{panel['date'].max():%Y-%m-%d}", "stocks": int(panel["ticker"].nunique()),
             "created": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"),
             "recipe": "3-seed MLP (64, 32), price + fundamentals + sector features, target = excess return vs SPY, winsorised"}
+    from src.models.versions import model_id
+    meta["id"] = model_id(meta)
     save(nets, meta)
     if verbose:
         print(f"Saved {MODEL}  ({time.time() - t0:.0f}s total)")
@@ -187,12 +189,13 @@ def extended_prices() -> pd.DataFrame:
 
 
 # ---------- scoring (every day) ----------
-def score(verbose: bool = True) -> dict | None:
+def score(verbose: bool = True, file=None, write: bool = True) -> dict | None:
     """Rank the current index members for each horizon. Returns the summary written to rank.json, or None
-    if there is no trained model yet."""
+    if there is no trained model yet. file/write=False: score with another saved model (a candidate) and
+    write nothing, to compare it with the model in use (src/models/versions.py)."""
     from scripts.run_experiment import build_panel
     from src.data.clean import align_to_calendar
-    meta, nets = load()
+    meta, nets = load(file)
     if meta is None:
         if verbose:
             print("No trained model yet (models/latticeiq_v1.npz). Train it once: python -m scripts.kaggle_cloud final-model")
@@ -213,10 +216,15 @@ def score(verbose: bool = True) -> dict | None:
     asof = per_day[per_day >= 0.8 * per_day.tail(20).max()].index.max()      # the latest day most members have a price
     today = panel[panel["date"] == asof].reset_index(drop=True)
     X = today[feats]
-    thin = int((X.isna().mean(axis=1) > 0.5).sum())
+    miss = X.isna().mean(axis=1).to_numpy()
+    thin = int((miss > 0.5).sum())
     px = ext[ext["date"] == asof].set_index("ticker")["close"]
+    traded = ext[(ext["date"] <= asof) & ext["close"].notna()].groupby("ticker").size()      # days of prices (capped by RECENT_DAYS)
     out = {"asof": f"{asof:%Y-%m-%d}", "n": int(len(today)), "scored": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"),
-           "model": {k: meta[k] for k in ("name", "version", "trained_through", "created")}, "horizons": {}, "stocks": {}}
+           "model": {k: meta[k] for k in ("name", "version", "trained_through", "created", "id") if k in meta},
+           "horizons": {}, "stocks": {},
+           # per stock: [share of the model's inputs that were empty, days of prices seen]; for the low-confidence note
+           "inputs": {t: [round(float(m), 3), int(traded.get(t, 0))] for t, m in zip(today["ticker"], miss)}}
     rows = []
     for h, members in nets.items():
         raw = forward(members, X.values)
@@ -227,6 +235,8 @@ def score(verbose: bool = True) -> dict | None:
         for t, r, p, q in zip(today["ticker"], raw, pct, pos):
             out["stocks"].setdefault(t, {})[str(h)] = [int(q), round(float(p), 4), round(float(k * r), 5)]
             rows.append((f"{asof:%Y-%m-%d}", t, h, float(r), float(p), int(q), len(today), float(k * r), float(px.get(t, np.nan))))
+    if not write:
+        return out
     RANK.parent.mkdir(parents=True, exist_ok=True)
     RANK.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     LOG.mkdir(parents=True, exist_ok=True)

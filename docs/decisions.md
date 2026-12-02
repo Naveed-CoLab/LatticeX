@@ -267,3 +267,13 @@ Compared with what other tools advertise: [`market-comparison.md`](market-compar
 ## How to add an entry
 
 After each experiment: add a row here (status IN / OUT / PENDING + one-line reason), the numbers to `results.md`, and a line to the `PROGRESS.md` work log.
+
+## Product rules added 1 Dec 2026 (set before seeing their effect on any result)
+
+| Rule | Value | Why |
+|---|---|---|
+| Low-confidence rank | more than 25% of inputs empty, or under 252 trading days of prices | Ranks of stocks with under 3 years of prices had rank IC −0.006 / 0.022 / 0.035 (2012–2024); the spin-offs HONA and FDXF were ranked on mostly empty inputs. One year is the shortest look-back of the inputs |
+| Pinned price | last 20 days' volatility under 35% of the past year's and under 12% a year | AES and Bio-Techne (pending cash takeovers) had the narrowest ranges of all 500; the range model cannot know about a deal |
+| Promote a retrained model | same inputs, newer data, val_ic > 0 and at most 0.01 below the model in use per horizon, finite outputs; with `--today` rank correlation ≥ 0.5 with the model in use | The recipe is fixed, so a large change means a data problem, not a better model. Old model kept, rollback in one command |
+| Adopt insider features | the same rule as the long-term inputs: paired weekly rank-IC difference with Newey-West t ≥ 2 at 20 days and better in most of the 13 years, then confirmed at 5 and 60 days | Same bar that kept news out (t 1.29). Fixed before the run |
+| Short interest | deferred | FINRA's free exchange-listed history is about 5 rolling years; the test needs 2012–2024 |

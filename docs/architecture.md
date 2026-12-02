@@ -125,7 +125,7 @@ Tested and not used: macro (8, `macro.py`), Kronos forecasts (2) and TimesFM for
 | Macro (FRED) | Each value usable only from its release date (ALFRED vintages); market series the next day |
 | Kronos, TimesFM | Forecast made at *t* from data up to *t*, carried forward at most 31 days, never backwards |
 
-Each rule has a test in `tests/test_pipeline.py` (52 tests). The two key sanity tests:
+Each rule has a test in `tests/test_pipeline.py` (57 tests). The two key sanity tests:
 
 - **Random data → no skill.** On pure noise the model must show a rank IC t-statistic near 0. A "win" here means leakage.
 - **Planted signal → found.** On data with a built-in momentum effect, the model must find it (t > 3).
@@ -175,7 +175,11 @@ Code: `src/models/production.py`; commands `scripts/train_final.py` and `scripts
 
 Checked on the test data: research prices cut three weeks early and continued from a differently scaled daily file gave identical scores (difference 0.0).
 
-Retraining monthly or quarterly is enough; the server notices a new model file and ranks again. The daily model learns from 2025–26 as well, but that period is never used to test or choose anything: the holdout test trains its own model on data to 2024.
+Retraining monthly is enough; the server notices a new model file and ranks again. A retrained model never replaces the one in use directly: it waits in `models/candidates/` until `python -m scripts.model_versions promote` has checked it (same inputs, newer data, skill per horizon at most 0.01 below the model in use, sane outputs, and with `--today` a rank correlation of at least 0.5 with today's ranks). The old model is kept in `models/archive/`, every change is logged in `models/history.json`, and `rollback` restores the previous one (`src/models/versions.py`).
+
+**Warnings** (`src/models/flags.py`, shown next to the rank): `rank.json` also stores each stock's share of empty inputs and days of prices; more than 25% empty or under 252 days marks the rank *low confidence*. A price whose last 20 days swung under 35% as much as its past year and under 12% a year is marked *pinned* (usually a pending cash takeover), with a note that the range is too narrow if the deal fails.
+
+**Live track record** (`src/models/live_record.py`): `scripts/export_dashboard.py` writes the day's ranges to `data/live/range_log/<day>.csv` and scores every logged ranking and range whose window has ended into `track.json` (`live`). The daily model learns from 2025–26 as well, but that period is never used to test or choose anything: the holdout test trains its own model on data to 2024.
 
 ## Daily prices
 

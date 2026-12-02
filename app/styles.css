@@ -601,3 +601,10 @@ td small { display: block; color: var(--ink-3); font-size: 12px; }
 @keyframes reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 780px) { .sk-grid, .sk-grid.two, .sk-grid.three { grid-template-columns: minmax(0, 1fr); } .sk-card.chart { height: 300px; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* live record: rows still waiting for their first window to end */
+.record td.muted { color: var(--ink-3); }
+.warn p + p { margin-top: 6px; }
+.rk-note { margin-bottom: 8px; padding: 6px 10px; background: var(--amber-wash); border-left: 3px solid var(--amber-fill); border-radius: 0 6px 6px 0; font-size: 13.5px; }
+.rk-list.dim .line b, .rk-list.dim .sc, .mv.dim .bar i { opacity: .4; }
+.mv.dim .val::after { content: " *"; color: var(--ink-3); }

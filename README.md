@@ -49,7 +49,10 @@ A university final-year project (2026), built to become a product. **New here? S
 | News sentiment | Tested on 2018–2024: +0.003 rank IC, not distinguishable from chance; **not added** |
 | Crash risk, recovery odds, sector-neutral target | Code written, not yet measured on real data |
 | SEC 8-K event features | Filings downloaded and shown in the dashboard; features not written yet |
-| Live track record, chat assistant, accounts | Not built |
+| Live track record | Built 1 Dec: every published ranking (since 16 Nov) and range (since 1 Dec) is scored once its window ends, on the Track record page |
+| Warnings and model versions | Built 1 Dec: low-confidence and price-pinned notes; retrained models are checked before use and can be rolled back |
+| Insider purchases (SEC Form 4) | Data and features built; comparison with v1.0 pending |
+| Chat assistant, accounts | Not built |
 
 ## What it does
 
@@ -319,7 +322,7 @@ Nothing here is committed to the repo: price and news data are licensed, and the
 | Server | Python standard library `http.server`, one background thread; ranking in a separate process | No framework needed at this size |
 | Hosting | AWS Lightsail, 1 GB, Sydney ($7 a month), Caddy for HTTPS, systemd service | Same program as on the PC; fits the budget |
 | Dashboard | Plain HTML, CSS and JavaScript; TradingView Lightweight Charts 5.3 (bundled in `app/vendor`) | No build step |
-| Tests | pytest, 52 tests, GitHub Actions on every push | Synthetic data, no keys needed |
+| Tests | pytest, 57 tests, GitHub Actions on every push | Synthetic data, no keys needed |
 | Settings and secrets | `config/settings.yaml`; API keys in `.env`, never committed | — |
 
 More detail, including the evaluation rules and how each feature avoids look-ahead: [`docs/architecture.md`](docs/architecture.md).
@@ -462,7 +465,7 @@ cd LatticeX
 python -m venv .venv
 .venv\Scripts\activate            # Windows cmd  (PowerShell: .venv\Scripts\Activate.ps1, macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-pytest -q                          # 52 tests, ~5 minutes, no data or keys needed
+pytest -q                          # 57 tests, ~5 minutes, no data or keys needed
 ```
 
 Try the full pipeline on synthetic data (no keys needed):
@@ -478,7 +481,9 @@ Real data needs API keys in `.env` (copy `.env.example`, check with `python -m s
 ## Daily use
 
 ```bash
-python -m scripts.kaggle_cloud final-model   # once (repeat monthly or quarterly): train v1.0 on all data, save models/latticeiq_v1.npz
+python -m scripts.kaggle_cloud final-model   # first time: train v1.0 on all data, save models/latticeiq_v1.npz
+                                             # monthly after that: the new model waits in models/candidates/, then
+python -m scripts.model_versions promote models/candidates/<file>.npz --today   # checks it, archives the old one (rollback: ... rollback)
 python -m scripts.run_dashboard              # every day: prices update, the saved model ranks every stock, http://localhost:8600 opens
 ```
 
@@ -488,7 +493,7 @@ Each start downloads the latest closing prices (about a minute, only when a newe
 |---|---|
 | Overview | How many stocks rose and fell, a two-week earnings calendar, the day's biggest moves, the calmest and wildest stocks for the chosen look-ahead, the highest and lowest ranked stocks, important SEC filings |
 | Stocks | Any S&P 500 stock: today's price, the model's score against the market, the likely price range in 5, 20 and 60 trading days, a chart with the range cone ahead, earnings marks and past calls, recent filings, and what analysts expect in 12 months. Search by name or ticker, star stocks, sort by rank, filter by sector, move, rank and range |
-| Track record | Every range replayed on 2012–2024 and scored on the unseen 2025–26 data, the record of each score, and what the site can and cannot tell you |
+| Track record | The live record first (every published forecast scored once its window ended), then every range replayed on 2012–2024 and scored on the unseen 2025–26 data, the record of each score, and what the site can and cannot tell you |
 
 Details of every part of the page: [`app/README.md`](app/README.md).
 
@@ -547,7 +552,7 @@ LatticeX/
 ## Roadmap
 
 - **Now:** the ranking's one-time 2025–26 holdout result, then the report and presentation (by 28 Nov).
-- **Next:** live record from the daily forecast log, weekly refresh of fundamentals, monthly retraining. Model ideas, each kept only if it beats v1.0 on the same test years: insider purchases (SEC Form 4), SEC 8-K events as inputs, sector-neutral target, a finance-pretrained model (FinText), crash-risk and recovery models, adaptive range calibration. News sentiment was tested and not added (17 Nov).
+- **Next:** weekly refresh of fundamentals, monthly retraining through `model_versions`. Model ideas, each kept only if it beats v1.0 on the same test years: 3–5 year trend inputs (promising at 20 days), insider purchases (SEC Form 4, data built), SEC 8-K events as inputs, sector-neutral target, a finance-pretrained model (FinText), crash-risk and recovery models, adaptive range calibration. News sentiment was tested and not added (17 Nov).
 - **Before a launch:** licensed price data keyed by a permanent security ID (free data is research-only), a commercially licensed sentiment model, per-person accounts, legal review of every performance statement.
 
 ## Glossary

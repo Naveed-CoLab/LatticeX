@@ -4,7 +4,7 @@ Trained model files are **not committed**.
 
 ## The model in daily use
 
-`latticeiq_v1.npz` is LatticeIQ v1.0 trained once on all data (three horizons: 5, 20 and 60 trading days), written by `python -m scripts.train_final` or, on Kaggle, `python -m scripts.kaggle_cloud final-model`. It holds the neural-net weights as plain arrays plus a description (feature list, trust factor k per horizon, the last date it learned from). `src/models/production.py` loads it and ranks every stock after each close without PyTorch. Train it again every month or quarter.
+`latticeiq_v1.npz` is LatticeIQ v1.0 trained once on all data (three horizons: 5, 20 and 60 trading days), written by `python -m scripts.train_final` or, on Kaggle, `python -m scripts.kaggle_cloud final-model`. It holds the neural-net weights as plain arrays plus a description (feature list, trust factor k per horizon, the last date it learned from). `src/models/production.py` loads it and ranks every stock after each close without PyTorch. Train it again every month. A retrained model downloaded from Kaggle goes to `models/candidates/`; `python -m scripts.model_versions promote <file> --today` checks it and puts it in use, keeping the old one in `models/archive/` and the log in `models/history.json`; `python -m scripts.model_versions rollback` goes back one version. None of these files is committed.
 
 ## Research models
 
