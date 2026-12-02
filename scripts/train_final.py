@@ -16,6 +16,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--horizons", type=int, nargs="+")
     ap.add_argument("--train-step", type=int, default=1, help="use every Nth day (1 = the tested recipe; 5 = quick trial)")
+    ap.add_argument("--long-term", action="store_true", help="the v1.1 candidate: add the 3- and 5-year trend inputs")
+    ap.add_argument("--out", help="save here instead of models/latticeiq_v1.npz (a candidate never replaces the model in use)")
     ap.add_argument("--since", help="use prices from this date only, e.g. 2016-01-01 (quick trial; the full run needs about 8 GB of memory)")
     a = ap.parse_args()
-    train(a.horizons, a.train_step, since=a.since)
+    from pathlib import Path
+    out = Path(a.out) if a.out else (Path("models/candidates/latticeiq_v1.1-long.npz") if a.long_term else None)
+    train(a.horizons, a.train_step, since=a.since, long_term=a.long_term, file=out)

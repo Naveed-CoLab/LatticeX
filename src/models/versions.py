@@ -62,8 +62,9 @@ def check(candidate, current=None, today: bool = False) -> list:
     if om is None:
         out.append(("first model", True, "no model in use yet; nothing to compare with"))
     else:
-        same = cm["features"] == om["features"] and set(cm["horizons"]) == set(om["horizons"])
-        out.append(("same inputs", same, f"{len(cm['features'])} features, horizons {sorted(int(h) for h in cm['horizons'])}"
+        upgrade = cm.get("version") != om.get("version")             # a new version may change the inputs on purpose
+        same = (cm["features"] == om["features"] or upgrade) and set(cm["horizons"]) == set(om["horizons"])
+        out.append(("same inputs" if not upgrade else "new version", same, f"{len(cm['features'])} features, horizons {sorted(int(h) for h in cm['horizons'])}"
                     + ("" if same else f" vs {len(om['features'])} features, horizons {sorted(int(h) for h in om['horizons'])}")))
         out.append(("newer data", cm["trained_through"] >= om["trained_through"],
                     f"learned to {cm['trained_through']} (in use: {om['trained_through']})"))

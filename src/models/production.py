@@ -29,6 +29,7 @@ MODEL = ROOT / "models" / "latticeiq_v1.npz"
 RANK = ROOT / "data" / "live" / "rank.json"
 LOG = ROOT / "data" / "live" / "forecasts"
 VERSION = "1.0"
+LONG_DAYS = 2300             # calendar days of prices when the model uses the 3- and 5-year trend inputs
 RECENT_DAYS = 900            # calendar days of prices used for scoring (the longest feature looks back one year)
 
 
@@ -89,9 +90,12 @@ def load(file=None) -> tuple:
 
 
 # ---------- training (once) ----------
-def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str | None = None) -> dict:
+def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str | None = None,
+          long_term: bool = False, file=None) -> dict:
     """since: use prices from this date only (a quick trial on a small machine; the real model uses everything.
-    The full run needs about 8 GB of memory, which is why it runs on Kaggle)."""
+    The full run needs about 8 GB of memory, which is why it runs on Kaggle).
+    long_term: the v1.1 candidate (adds the 3- and 5-year trend inputs). file: where to save (default: the model
+    in use, models/latticeiq_v1.npz; a candidate goes to models/candidates/ or a folder you name)."""
     from scripts.run_experiment import build_panel, fit_shrunk, load_prices
     from src.folds import eval_dates
     s = load_settings()
@@ -100,7 +104,7 @@ def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str |
     prices = load_prices("real", "none", 0, s["benchmark"], verbose)
     if since:
         prices = prices[prices["date"] >= pd.Timestamp(since)].reset_index(drop=True)
-    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True)
+    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term)
     panel = panel[panel["asset"] == "stock"].reset_index(drop=True)
     grid = set(eval_dates(panel["date"], train_step))
     if verbose:
@@ -119,15 +123,15 @@ def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str |
             print(f"  {h:>2}-day model: {len(tr):,} rows to {tr['date'].max():%Y-%m-%d}, trust k {k:.2f}, "
                   f"rank skill on its latest years {model.val_ic:+.3f}, saved-copy check {check:.1e}  [{time.time() - t0:.0f}s]", flush=True)
         assert check < 1e-4, "the saved copy of the model does not reproduce the trained model"
-    meta = {"name": "LatticeIQ", "version": VERSION, "features": feats, "horizons": per_h, "train_step": train_step, "since": since,
+    meta = {"name": "LatticeIQ", "version": "1.1-long" if long_term else VERSION, "long_term": bool(long_term), "features": feats, "horizons": per_h, "train_step": train_step, "since": since,
             "trained_through": f"{panel['date'].max():%Y-%m-%d}", "stocks": int(panel["ticker"].nunique()),
             "created": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"),
             "recipe": "3-seed MLP (64, 32), price + fundamentals + sector features, target = excess return vs SPY, winsorised"}
     from src.models.versions import model_id
     meta["id"] = model_id(meta)
-    save(nets, meta)
+    save(nets, meta, file)
     if verbose:
-        print(f"Saved {MODEL}  ({time.time() - t0:.0f}s total)")
+        print(f"Saved {file or MODEL}  ({time.time() - t0:.0f}s total)")
     return meta
 
 
@@ -172,7 +176,7 @@ def splice(frozen: pd.DataFrame, live: pd.DataFrame | None) -> pd.DataFrame:
     return pd.concat([f[cols] for f in fz.values()] + parts, ignore_index=True)
 
 
-def extended_prices() -> pd.DataFrame:
+def extended_prices(days: int | None = None) -> pd.DataFrame:
     from src.ingest import live
     from src.universe import load_universe
     s = load_settings()
@@ -181,7 +185,7 @@ def extended_prices() -> pd.DataFrame:
     fz = fz[fz["ticker"].isin(keep)]
     lv = live.load()
     end = max(fz["date"].max(), lv["date"].max()) if lv is not None and len(lv) else fz["date"].max()
-    start = end - pd.to_timedelta(RECENT_DAYS, unit="D")
+    start = end - pd.to_timedelta(days or RECENT_DAYS, unit="D")
     fz = fz[fz["date"] >= start]
     if lv is not None:
         lv = lv[lv["ticker"].isin(keep) & (lv["date"] >= start)]
@@ -189,29 +193,55 @@ def extended_prices() -> pd.DataFrame:
 
 
 # ---------- scoring (every day) ----------
+def _panel(meta: dict) -> tuple:
+    """Today's features for the model described by meta, built with the research code on the joined prices."""
+    from scripts.run_experiment import build_panel
+    from src.data.clean import align_to_calendar
+    s = load_settings()
+    long_term = bool(meta.get("long_term"))
+    ext = extended_prices(LONG_DAYS if long_term else None)                 # 5-year trend needs 6 years of prices
+    prices = align_to_calendar(ext[["date", "ticker", "adj_close", "volume"]], s["benchmark"])
+    # every filing, not only recent ones: for some companies the features depend on old filings, and scoring
+    # must see exactly what training saw (checked: with all filings the features match to the last digit)
+    facts = pd.read_parquet(path("clean") / "fundamentals.parquet")
+    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term,
+                               raw_prices=ext[["date", "ticker", "close", "split_factor"]], fundamentals=facts)
+    if feats != meta["features"]:
+        raise SystemExit("The saved model was trained on a different feature list than the code builds now. Train it again.")
+    return ext, panel[panel["asset"] == "stock"], feats
+
+
+def rank_history(file=None, since: str = "2026-11-16") -> pd.DataFrame:
+    """The model's ranks on every trading day since `since`, as it would have made them after each close
+    (date, ticker, horizon, score, pct). Used to compare a candidate with the model in use on days that neither
+    was trained on (scripts/shadow.py)."""
+    meta, nets = load(file)
+    if meta is None:
+        raise SystemExit(f"No model at {file or MODEL}")
+    _, panel, feats = _panel(meta)
+    per_day = panel.groupby("date").size()
+    days = per_day[(per_day.index >= pd.Timestamp(since)) & (per_day >= 0.8 * per_day.tail(20).max())].index
+    out = []
+    for d in days:
+        g = panel[panel["date"] == d]
+        for h, members in nets.items():
+            raw = forward(members, g[feats].values)
+            out.append(pd.DataFrame({"date": d, "ticker": g["ticker"].values, "horizon": h, "score": raw,
+                                     "pct": pd.Series(raw).rank(pct=True).values}))
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=["date", "ticker", "horizon", "score", "pct"])
+
+
 def score(verbose: bool = True, file=None, write: bool = True) -> dict | None:
     """Rank the current index members for each horizon. Returns the summary written to rank.json, or None
     if there is no trained model yet. file/write=False: score with another saved model (a candidate) and
     write nothing, to compare it with the model in use (src/models/versions.py)."""
-    from scripts.run_experiment import build_panel
-    from src.data.clean import align_to_calendar
     meta, nets = load(file)
     if meta is None:
         if verbose:
             print("No trained model yet (models/latticeiq_v1.npz). Train it once: python -m scripts.kaggle_cloud final-model")
         return None
     t0 = time.time()
-    s = load_settings()
-    ext = extended_prices()
-    prices = align_to_calendar(ext[["date", "ticker", "adj_close", "volume"]], s["benchmark"])
-    # every filing, not only recent ones: for some companies the features depend on old filings, and scoring
-    # must see exactly what training saw (checked: with all filings the features match to the last digit)
-    facts = pd.read_parquet(path("clean") / "fundamentals.parquet")
-    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True,
-                               raw_prices=ext[["date", "ticker", "close", "split_factor"]], fundamentals=facts)
-    if feats != meta["features"]:
-        raise SystemExit("The saved model was trained on a different feature list than the code builds now. Train it again.")
-    panel = panel[panel["asset"] == "stock"]
+    ext, panel, feats = _panel(meta)
     per_day = panel.groupby("date").size()
     asof = per_day[per_day >= 0.8 * per_day.tail(20).max()].index.max()      # the latest day most members have a price
     today = panel[panel["date"] == asof].reset_index(drop=True)

@@ -33,7 +33,7 @@ Rule: update this file every time something is finished, decided or found. Newes
 1. [ ] **Rotate keys** pasted in chat (Benzinga, FRED, Hugging Face, Tiingo, Kaggle, Alpaca) and update `.env`. Then delete the `Claude outputs` folder on the PC (it holds old copies of `.env`; it is never committed).
 2. [x] **Published and hosted:** GitHub up to date; AWS Lightsail server since 18 Nov, open without a login since 19 Nov (`deploy/aws/README.md`). Still to do on the server: Alpaca keys in `.env` for real-time prices.
 3. [x] **News:** tested 17 Nov, not added (+0.003, paired t 1.29 / 0.83; `results.md` 5e).
-3a. [ ] **Insider purchases (SEC Form 4):** code built 1 Dec. Run `python -m src.ingest.insiders`, `python -m scripts.kaggle_cloud upload-data`, then the 20-day comparison with `--insiders` (rule in `decisions.md`). If adopted, daily use needs the SEC's daily Form 4 feed.
+3a. [x] **Insider purchases (SEC Form 4):** tested 2 Dec, OUT (t −0.75; `results.md` 5g). Data and code kept.
 4. [ ] **Sector-neutral target** on Kaggle (`--target sector`) vs v1.0.
 5. [ ] **Price ranges on universe v2:** 5 and 20 days ran on 15 Nov (results to write up); 60 days failed on a typo, rerun: `python -m scripts.kaggle_cloud brackets "--data real --fundamentals --horizon 60"`. Then compare with the volatility range model.
 6. [ ] **Crash risk and recovery** on real data (`kaggle_cloud crash ...`, `kaggle_cloud recovery ...`).
@@ -42,7 +42,7 @@ Rule: update this file every time something is finished, decided or found. Newes
 9. [ ] SEC 8-K events as model inputs (filings already downloaded).
 10. [ ] FinText finance-pretrained Chronos: runner and comparison.
 11. [ ] ARIMA baseline (for the report).
-11a. [ ] Kaggle: adaptation test (`--window-years 5` and `8`) and 8-K inputs (`--events`) against v1.0 at 20 days; breakdown of each.
+11a. [x] Adaptation test and 8-K inputs: done 2 Dec on Colab (both out; `results.md` 5g). Insiders out. Long-term: not adopted by the rule, lead candidate.
 11b. [ ] Ask the university about WRDS (CRSP, Compustat, IBES, OptionMetrics); else Norgate Platinum. Then the importer and the broad-training run (`data-plan.md`).
 12. [ ] Retrain the daily model monthly: `python -m scripts.kaggle_cloud final-model`, then `python -m scripts.model_versions promote models\candidates\<file> --today` (checks, archive, rollback built 1 Dec).
 13. [ ] **Holdout test**, once: ranges ✅ passed 18 Nov. Ranking: `python -m scripts.kaggle_cloud download holdout --cpu`, then score it against `holdout-lock.md` section 5 and fill `results.md` 8b.
@@ -86,13 +86,20 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 
 ## Work log (newest first)
 
+### 2 Dec 2026 — Colab results: long-term inputs help everywhere but not enough by the rule; insiders, 8-K and short windows out
+- 10 walk-forward runs on Colab (T4, 4 at a time, 33 minutes, about 1 compute unit). v1.0 reproduced exactly (0.0149 / 0.0197 / 0.0199).
+- **Long-term trend:** 5 d 0.0165 (t 1.12, 10 of 13 years), 20 d 0.0225 (1.31, 9 of 13), 60 d 0.0255 (1.50, 9 of 13). Higher everywhere, but the average paired t 1.31 is under the 2 fixed beforehand: **not adopted**, kept as the lead candidate.
+- **Insiders OUT** (−0.0014, t −0.75); **8-K events OUT** (+0.0008, t 0.45); both together with long-term = long-term alone.
+- **Shadow test built:** `train_final --long-term` saves a v1.1 candidate (never the model in use); `scripts/shadow.py` ranks every trading day since 16 Nov with both models (neither learned from those days) and scores the finished 5/20/60-day windows, like the live record. Few weeks = a running check, not a verdict.
+- **Training on the last 5 or 8 years only: clearly worse** (t −3.29 / −1.74, 2 of 13 years). The model needs more history, which supports the data plan. Tables: `results.md` 5g.
+
 ### 2 Dec 2026 — Forecasting first: where the model works, why it ranks a stock, adaptation test, 8-K inputs, data plan
 - **Every run now reports where it works** (`src/eval/breakdown.py`): rank IC, hit rate and top-minus-bottom split by size third of the S&P 500 (by trading value), sector, market mood (calm / normal / stressed), market trend before the forecast and the market over the window (after the fact). `python -m scripts.breakdown results\<run>` does the same for any earlier run; with two runs it gives the paired gain per group.
 - **Which inputs worked** (`factor_ic_by_year.csv`, `factor_ic_by_size.csv` in every run): each input's own rank IC per test year and per size third. Shown on the Track record page once the next v1.0 run comes back.
 - **Why a stock is ranked where it is** (`src/models/drivers.py`): each day the scoring step measures how each family of inputs (last month's move, trend, swings, valuation, profitability, growth, latest earnings, size, sector and peers, insiders, filings) moved each stock's score, by setting that family to average and scoring again. The rank card shows the three biggest.
 - **Adaptation test** `--window-years N`: train each fold only on its latest N years. **8-K event inputs** `--events` (six inputs: days since earnings, filings in 30 days, negative items in 90 days, severe items in a year, management changes, deals), counted from the SEC acceptance time (after 4 pm New York = next day).
 - **Data:** decided to pay for survivorship-free history. Plan in [`data-plan.md`](data-plan.md): ask the university for WRDS (CRSP, Compustat, IBES, OptionMetrics; academic use only) first, else Norgate Platinum ($346.50 / 6 months); train on all US stocks, test on S&P 500 members; 1995–2011 becomes a second untouched test period.
-- 61 tests pass (4 new: 8-K timing, drivers, breakdown, rolling window).
+- 62 tests pass (5 new: 8-K timing, drivers, breakdown, rolling window, shadow scoring).
 - **Colab A100 as a second machine:** `colab/LatticeIQ_experiments.ipynb` + `scripts/colab_run.py` run the standard set of 10 walk-forward runs in parallel (about 9 GB of memory each, up to 4 at once), save results to Google Drive and print each run against v1.0 with the paired t.
 
 ### 1 Dec 2026 — Product: live track record, two warnings, model versions; insider data built

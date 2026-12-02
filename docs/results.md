@@ -319,6 +319,26 @@ v1.0 rerun in the same job reproduced its numbers exactly (0.0197, t 3.18). Runs
 
 **Reading.** The ranking-aware loss (the "forecast collapse" remedy of arXiv 2608.14106) did not carry over: weaker in 9 of 13 years. The risk-adjusted target changed little. The long-term inputs are the only candidate: consistent, and strongest where v1.0 was weakest, but a paired t of 1.31 is not yet clearly more than chance, by the same rule that kept news out (t 1.29). The rule for adopting them, fixed before the 5- and 60-day runs, is in `decisions.md`.
 
+## 5g. More v1.1 candidates vs v1.0 (2 Dec 2026, universe v2, Colab T4, 10 runs, 4 at a time, 33 minutes)
+
+v1.0 was rerun in the same session and reproduced the 14 Nov numbers exactly (0.0149 / 0.0197 / 0.0199), so the gains below are not machine noise. Paired t: Newey-West t of the date-by-date difference in rank IC.
+
+| Run | Horizon | Rank IC | v1.0 | Gain | Paired t | Years better |
+|---|---|---|---|---|---|---|
+| + long-term trend | 5 d | 0.0165 | 0.0149 | +0.0016 | 1.12 | 10 of 13 |
+| + long-term trend (1 Dec, Kaggle) | 20 d | 0.0225 | 0.0197 | +0.0028 | 1.31 | 9 of 13 |
+| + long-term trend | 60 d | 0.0255 | 0.0199 | +0.0056 | 1.50 | 9 of 13 |
+| + 8-K events | 20 d | 0.0205 | 0.0197 | +0.0008 | 0.45 | 8 of 13 |
+| + insider trades | 20 d | 0.0183 | 0.0197 | −0.0014 | −0.75 | 7 of 13 |
+| + long-term + insiders + 8-K | 20 d | 0.0226 | 0.0197 | +0.0030 | 1.15 | 7 of 13 |
+| last 5 years of training only | 20 d | −0.0001 | 0.0197 | −0.0198 | −3.29 | 2 of 13 |
+| last 8 years of training only | 20 d | 0.0110 | 0.0197 | −0.0086 | −1.74 | 2 of 13 |
+
+**Reading.**
+- **Long-term trend inputs** help at every horizon and in most years, more the longer the horizon (+8% / +14% / +28% rank IC). By the rule fixed before the 5- and 60-day runs (higher at all three, better in most years at each, average paired t of 2 or more) they are **not adopted**: the average t is 1.31. A consistent effect of this size needs more test years to show clearly; the 1995–2011 test (`data-plan.md`) and the live log are the next checks.
+- **Insiders and 8-K events add nothing** to the ranking of S&P 500 stocks. Insiders of large companies mostly sell for their own reasons and rarely buy.
+- **Training on only recent years is much worse.** With a signal this small the model needs all the history it can get: more data, not faster adaptation. This is the strongest argument for the longer, survivorship-free data in `data-plan.md`.
+
 ## 6. Single-feature ICs (2010–2024)
 
 All single features have |IC| ≤ 0.022. Strongest: book-to-market (−0.022), short-term reversal (`ret_5`, `ret_20` negative), free-cash-flow yield (+0.013), sector-relative momentum (+0.013), sector-relative earnings surprise (+0.011), accruals (−0.011). File: [`../results/factor_ic_2010_2024.csv`](../results/factor_ic_2010_2024.csv).

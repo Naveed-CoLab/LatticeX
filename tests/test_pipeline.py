@@ -1298,3 +1298,17 @@ def test_rolling_window_trains_only_on_recent_years():
     finally:
         rx.fit_shrunk = real
     assert seen and all((hi - lo).days <= 3 * 366 for lo, hi in seen)
+
+
+def test_shadow_scores_only_finished_windows_against_the_market():
+    from scripts.shadow import outcomes, summary
+    days = pd.bdate_range("2026-11-02", periods=12)
+    rows = [(d, "SPY", 100.0) for d in days]
+    for k in range(25):
+        rows += [(d, f"S{k}", 50 * (1 + 0.001 * (k - 12) * i)) for i, d in enumerate(days)]
+    ext = pd.DataFrame(rows, columns=["date", "ticker", "adj_close"])
+    ranks = pd.DataFrame([(d, f"S{k}", 5, k / 24) for d in days[:9] for k in range(25)], columns=["date", "ticker", "horizon", "pct"])
+    o = outcomes(ranks, ext, "SPY")
+    assert set(o["date"]) == set(days[:7])                       # days 8 and 9 still have open 5-day windows
+    s = summary(o)
+    assert s["ic"].mean() > 0.99 and s["top"] == 1.0 and s["bottom"] == 0.0
