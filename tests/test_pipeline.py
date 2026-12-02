@@ -1211,3 +1211,90 @@ def test_model_versions_promote_only_after_checks_and_roll_back(tmp_path, monkey
     assert not v.rollback()                                                  # nothing before the first model
     assert [e["action"] for e in v.history()] == ["promote", "rollback"]
     assert other and older and worse
+
+
+def test_event_inputs_count_filings_only_once_public():
+    from src.features.events import event_features, usable_dates
+    ev = pd.DataFrame({
+        "ticker": ["AAA", "AAA", "AAA", "BBB"],
+        "filed": pd.to_datetime(["2020-03-02", "2020-03-04", "2020-06-01", "2020-03-02"]),
+        "accepted": pd.to_datetime(["2020-03-02T14:00:00Z", "2020-03-04T21:30:00Z", None, "2020-03-02T14:00:00Z"], utc=True),
+        "ev_earnings": [True, False, True, False], "ev_restructuring": [False, True, False, False],
+        "ev_restatement": [False, False, False, True], "ev_management_change": [False, True, False, False]})
+    u = usable_dates(ev)
+    assert u.iloc[0] == pd.Timestamp("2020-03-02")          # 9 am New York: counts at that day's close
+    assert u.iloc[1] == pd.Timestamp("2020-03-05")          # 4:30 pm New York: counts from the next day
+    assert u.iloc[2] == pd.Timestamp("2020-06-02")          # no time stamp: the day after filing
+    days = pd.bdate_range("2020-02-24", "2020-06-30")
+    idx = pd.DataFrame([(d, t) for d in days for t in ("AAA", "BBB", "CCC")], columns=["date", "ticker"])
+    f = event_features(ev, idx, rank=False).set_index(["date", "ticker"])
+    assert f.at[(pd.Timestamp("2020-03-02"), "AAA"), "ev_days_since_earn"] == 0.0
+    assert f.at[(pd.Timestamp("2020-02-28"), "AAA"), "ev_count_30"] == 0          # nothing public yet
+    assert np.isnan(f.at[(pd.Timestamp("2020-02-28"), "AAA"), "ev_days_since_earn"])
+    assert f.at[(pd.Timestamp("2020-03-04"), "AAA"), "ev_neg_90"] == 0            # filed after the close that day
+    assert f.at[(pd.Timestamp("2020-03-05"), "AAA"), "ev_neg_90"] == 1
+    assert f.at[(pd.Timestamp("2020-03-05"), "AAA"), "ev_mgmt_180"] == 1
+    assert f.at[(pd.Timestamp("2020-06-01"), "AAA"), "ev_days_since_earn"] == pytest.approx(np.log1p(91))
+    assert f.at[(pd.Timestamp("2020-06-02"), "AAA"), "ev_days_since_earn"] == 0.0  # the new report, from its day
+    assert f.at[(pd.Timestamp("2020-03-03"), "BBB"), "ev_severe_365"] == 1
+    assert f.loc[(slice(None), "CCC"), "ev_count_30"].isna().all()                # unmatched company stays empty
+    later = event_features(ev[ev["filed"] < "2020-05-01"], idx, rank=False).set_index(["date", "ticker"])
+    early = f.index.get_level_values("date") < pd.Timestamp("2020-05-01")
+    pd.testing.assert_frame_equal(f[early], later[early])                         # later filings change nothing earlier
+
+
+def test_drivers_name_the_family_that_moved_the_score():
+    from src.models import drivers as dr
+    from src.models.production import forward
+    feats = ["ret_20", "ret_60", "f_earnings_yield", "f_roe", "sr_ret_20", "vol_60"]
+    W1 = np.zeros((2, 6), dtype=np.float32); W1[0, 2] = 1.0; W1[1, 2] = -1.0         # only valuation matters
+    net = [{"W": [W1, np.array([[1.0, -1.0]], dtype=np.float32)], "b": [np.zeros(2), np.zeros(1)], "mu": 0.0, "sd": 1.0}]
+    X = np.random.default_rng(0).uniform(-0.5, 0.5, size=(50, 6)).astype(np.float32)
+    names, C = dr.contributions(forward, net, X, feats)
+    assert dr.family("sr_ret_20") == "Sector and peers" and dr.family("ev_neg_90") == "Company filings (8-K)"
+    j = names.index("Valuation")
+    assert np.allclose(np.delete(C, j, axis=1), 0) and np.abs(C[:, j]).max() > 0.5
+    hi = int(np.argmax(X[:, 2]))
+    assert dr.top(names, C[hi])[0][0] == "Valuation" and dr.top(names, C[hi])[0][1] > 0
+    assert dr.label("sr_f_roe") == "return on equity within its sector"
+
+
+def test_breakdown_splits_by_size_and_compares_runs_date_by_date():
+    from src.eval import breakdown as bd
+    rng = np.random.default_rng(3)
+    days = pd.bdate_range("2015-01-01", periods=300)
+    tick = [f"S{i}" for i in range(60)]
+    rows = [(d, t, 1e6 * (i + 1), 100 + rng.normal()) for d in days for i, t in enumerate(tick)]
+    px = pd.DataFrame(rows, columns=["date", "ticker", "volume", "close"]).assign(adj_close=lambda x: x["close"])
+    spy = pd.DataFrame({"date": days, "ticker": "SPY", "volume": 1e9, "close": 100 * np.exp(np.cumsum(rng.normal(0, .01, 300)))})
+    px = pd.concat([px, spy.assign(adj_close=spy["close"])], ignore_index=True)
+    ev = [d for d in days[80:280:5]]
+    p = pd.DataFrame([(d, t) for d in ev for t in tick], columns=["date", "ticker"])
+    size = p["ticker"].str[1:].astype(int)
+    p["y_true"] = rng.normal(0, 0.05, len(p))
+    skill = np.where(size >= 40, 1.0, 0.0)                     # the model knows the biggest third only
+    p["y_pred"] = skill * p["y_true"] + rng.normal(0, 0.05, len(p))
+    lab = bd.label(p, px, "SPY", 20)
+    t = bd.breakdown(lab, 3).set_index(["split", "group"])
+    assert t.loc[("size", "largest third"), "rank_ic"] > 0.5 > abs(t.loc[("size", "smallest third"), "rank_ic"]) + 0.4
+    assert {"calm market", "normal market", "stressed market"} <= set(lab["mood"].dropna())
+    worse = p.assign(y_pred=rng.normal(0, 0.05, len(p)))
+    pr = bd.paired(bd.label(worse, px, "SPY", 20), lab, 3).set_index(["split", "group"])
+    assert pr.loc[("all", "all"), "diff"] > 0.2 and pr.loc[("all", "all"), "paired_t"] > 2
+
+
+def test_rolling_window_trains_only_on_recent_years():
+    from scripts import run_experiment as rx
+    seen = []
+    real = rx.fit_shrunk
+
+    def spy(name, train, *a, **k):
+        seen.append((train["date"].min(), train["date"].max()))
+        return real(name, train, *a, **k)
+    rx.fit_shrunk = spy
+    try:
+        rx.run("synthetic", "momentum", ("random_walk", "ridge"), 20, n_stocks=30, train_step=10, verbose=False,
+               name="pytest_window", window_years=3)
+    finally:
+        rx.fit_shrunk = real
+    assert seen and all((hi - lo).days <= 3 * 366 for lo, hi in seen)

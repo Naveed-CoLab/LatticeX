@@ -1,6 +1,6 @@
 # Data sources
 
-No data is stored in this repository. Every dataset is rebuilt by a script (see [`../data/README.md`](../data/README.md)).
+No data is stored in this repository. Every dataset is rebuilt by a script (see [`../data/README.md`](../data/README.md)). Planned: survivorship-free history from CRSP (WRDS) or Norgate, see [`data-plan.md`](data-plan.md).
 
 | Data | Source | Script | Output | Key needed | Licence / notes |
 |---|---|---|---|---|---|

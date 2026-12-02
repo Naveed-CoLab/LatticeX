@@ -1,6 +1,6 @@
 # LatticeIQ — Progress & TODO
 
-_Last updated: 1 Dec 2026 · Owner: project lead (all roles)_
+_Last updated: 2 Dec 2026 · Owner: project lead (all roles)_
 Rule: update this file every time something is finished, decided or found. Newest log entries at the top.
 **New to the project?** Read [`project-flow.md`](project-flow.md) first: the whole project as one step-by-step story with the status of each step. This file is the working to-do list and the day-by-day log.
 
@@ -42,6 +42,8 @@ Rule: update this file every time something is finished, decided or found. Newes
 9. [ ] SEC 8-K events as model inputs (filings already downloaded).
 10. [ ] FinText finance-pretrained Chronos: runner and comparison.
 11. [ ] ARIMA baseline (for the report).
+11a. [ ] Kaggle: adaptation test (`--window-years 5` and `8`) and 8-K inputs (`--events`) against v1.0 at 20 days; breakdown of each.
+11b. [ ] Ask the university about WRDS (CRSP, Compustat, IBES, OptionMetrics); else Norgate Platinum. Then the importer and the broad-training run (`data-plan.md`).
 12. [ ] Retrain the daily model monthly: `python -m scripts.kaggle_cloud final-model`, then `python -m scripts.model_versions promote models\candidates\<file> --today` (checks, archive, rollback built 1 Dec).
 13. [ ] **Holdout test**, once: ranges ✅ passed 18 Nov. Ranking: `python -m scripts.kaggle_cloud download holdout --cpu`, then score it against `holdout-lock.md` section 5 and fill `results.md` 8b.
 14. [ ] **Report and slides.**
@@ -83,6 +85,15 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 ---
 
 ## Work log (newest first)
+
+### 2 Dec 2026 — Forecasting first: where the model works, why it ranks a stock, adaptation test, 8-K inputs, data plan
+- **Every run now reports where it works** (`src/eval/breakdown.py`): rank IC, hit rate and top-minus-bottom split by size third of the S&P 500 (by trading value), sector, market mood (calm / normal / stressed), market trend before the forecast and the market over the window (after the fact). `python -m scripts.breakdown results\<run>` does the same for any earlier run; with two runs it gives the paired gain per group.
+- **Which inputs worked** (`factor_ic_by_year.csv`, `factor_ic_by_size.csv` in every run): each input's own rank IC per test year and per size third. Shown on the Track record page once the next v1.0 run comes back.
+- **Why a stock is ranked where it is** (`src/models/drivers.py`): each day the scoring step measures how each family of inputs (last month's move, trend, swings, valuation, profitability, growth, latest earnings, size, sector and peers, insiders, filings) moved each stock's score, by setting that family to average and scoring again. The rank card shows the three biggest.
+- **Adaptation test** `--window-years N`: train each fold only on its latest N years. **8-K event inputs** `--events` (six inputs: days since earnings, filings in 30 days, negative items in 90 days, severe items in a year, management changes, deals), counted from the SEC acceptance time (after 4 pm New York = next day).
+- **Data:** decided to pay for survivorship-free history. Plan in [`data-plan.md`](data-plan.md): ask the university for WRDS (CRSP, Compustat, IBES, OptionMetrics; academic use only) first, else Norgate Platinum ($346.50 / 6 months); train on all US stocks, test on S&P 500 members; 1995–2011 becomes a second untouched test period.
+- 61 tests pass (4 new: 8-K timing, drivers, breakdown, rolling window).
+- **Colab A100 as a second machine:** `colab/LatticeIQ_experiments.ipynb` + `scripts/colab_run.py` run the standard set of 10 walk-forward runs in parallel (about 9 GB of memory each, up to 4 at once), save results to Google Drive and print each run against v1.0 with the paired t.
 
 ### 1 Dec 2026 — Product: live track record, two warnings, model versions; insider data built
 - **Live track record** (`src/models/live_record.py`, first section of the Track record page): every daily ranking since 16 Nov and every price range from 1 Dec is scored once its 5-, 20- or 60-day window has ended: rank skill (rank IC × 100), direction right, how often the top and bottom fifth beat the S&P 500, and how often the 50 / 80 / 90% ranges held. Ranges are scored in the prices of their own day, so a later split cannot spoil the record. Until a window ends the page says when the first result is due. This is the one test no choice of ours could have shaped.

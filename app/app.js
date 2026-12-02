@@ -659,6 +659,14 @@
   }
   // where the trained model ranks this stock among all of them, for each look-ahead
   const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][n % 10]);
+  function drv(list) {                                     // what pushed this rank up or down (src/models/drivers.py)
+    if (!list || !list.length) return "";
+    const m = Math.max(...list.map((d) => Math.abs(d[1])), 0.5);
+    return `<div class="drivers"><h4>What moved this rank</h4><ul>${list.map(([name, v]) => `<li>
+      <span class="dn">${esc(name)}</span><span class="db"><i class="${v >= 0 ? "up" : "down"}" style="width:${(Math.abs(v) / m * 100).toFixed(0)}%"></i></span>
+      <span class="dv ${v >= 0 ? "up" : "down"}">${v >= 0 ? "pushed up" : "pushed down"}</span></li>`).join("")}</ul>
+      <p class="fine">Each line: how the score changes if that part of the stock's data were average. It explains the model, not whether it will be right.</p></div>`;
+  }
   function renderRank() {
     const s = state.stock, R = s.rank, M = state.track.model, h = state.h, box = $("rankbox");
     if (!R || !M) {
@@ -681,6 +689,7 @@
           return `<span class="${r.score === sc ? "on" : ""}" title="Score ${r.score}: beat the S&P 500 ${pct(r.beat)} of the time"><i style="height:${hgt.toFixed(0)}%"></i><em>${r.score}</em></span>`; }).join("")}
           <b class="even" style="bottom:calc(16px + (100% - 16px) * ${((0.5 - 0.45) / 0.07).toFixed(3)})" title="50%: a coin flip"></b></div>
         <p class="fine">Share that beat the S&P 500 over ${h} days, by score; the line is 50%. Higher scores did a little better, ${pct(S[0].beat)} for score 1 against ${pct(S[S.length - 1].beat)} for score 10: an edge across many stocks, not a sure call on one. The bottom fifth beat it ${pct(K.bottom20_beat)} of the time and the top fifth ${pct(K.top20_beat)}: the ranking is better at flagging likely laggards than at picking winners.</p>` : "") + `</div>
+      ${drv(s.drivers && s.drivers[h])}
       <p class="fine">A rank is the model's order of all stocks against the market, not a price. Model trained on data to ${day(M.trained_through)} ${M.trained_through.slice(0, 4)}; ranked after the close of ${day(s.asof, true)}. How the ranking did in 13 years of tests: <button type="button" class="link" data-view="record">Track record</button>.</p>`;
   }
   function renderStock(animate, data) {
@@ -931,6 +940,14 @@
       <p>Each day's ranks and ranges are saved after the close, before anyone can know the outcome, then scored here when their window ends. ${liveDays < 60 ? `This rests on ${liveDays ? `only ${liveDays} day${liveDays === 1 ? "" : "s"}` : "no finished windows yet"}; the 2012–2024 test used 650 weeks, so treat it as a start, not a verdict.` : ""}</p>
       <div class="scroll"><table><thead><tr><th>Look ahead</th><th>Ranking skill<br>(rank IC × 100)</th><th>Direction right<br>against the market</th><th>Top fifth beat<br>the S&amp;P 500</th><th>Bottom fifth beat<br>the S&amp;P 500</th><th>“4 times in 5”<br>range held</th></tr></thead><tbody>
       ${["5", "20", "60"].map(liveRow).join("")}</tbody></table></div>` : "";
+    const F = (t.factors || {})[h];
+    const fpct = (v) => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(1);
+    const factors = F && F.inputs.length ? `<h2>Which inputs mattered, ${h} trading days</h2>
+      <p>Each input on its own: how well it ordered stocks by their result against the S&amp;P 500 (rank IC × 100) in the 2012–2024 tests, and how that differed between the largest, middle and smallest third of the index by trading value. A minus sign means stocks with a high value of the input tended to do worse. The model combines all of them; none is strong alone.</p>
+      <div class="scroll"><table><thead><tr><th>Input</th><th>All stocks</th><th>Same direction<br>in years</th><th>Largest third</th><th>Middle third</th><th>Smallest third</th></tr></thead><tbody>
+      ${F.inputs.map((r) => `<tr><td>${esc(cap(r.input))}<small>${esc(r.family)}</small></td><td>${fpct(r.ic)}</td><td>${r.same_sign_years} of ${r.years}</td>
+        ${["largest third", "middle third", "smallest third"].map((g) => `<td>${r.by_size && r.by_size[g] != null ? fpct(r.by_size[g]) : "–"}</td>`).join("")}</tr>`).join("")}
+      </tbody></table></div>` : "";
     const HO = (t.holdout || {}).ranges;
     const unseen = HO ? `<h2>On data never used to build them: 2025–26</h2>
       <p>The ranges were fitted on data up to the end of 2024, and the rules for this test were published before it was run. Then every forecast from January 2025 was scored once.</p>
@@ -965,6 +982,7 @@
         <div class="axis">${yrs.map((y) => `<span>${y.year}</span>`).join("")}</div>
       </div>
       ${rank}
+      ${factors}
       <h2>What this site can and cannot tell you</h2>
       <div class="claims"><div class="yes"><h3>It can</h3><ul>
         <li>Show a price range that has been right about as often as it says.</li>

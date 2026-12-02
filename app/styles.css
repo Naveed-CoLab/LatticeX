@@ -608,3 +608,12 @@ td small { display: block; color: var(--ink-3); font-size: 12px; }
 .rk-note { margin-bottom: 8px; padding: 6px 10px; background: var(--amber-wash); border-left: 3px solid var(--amber-fill); border-radius: 0 6px 6px 0; font-size: 13.5px; }
 .rk-list.dim .line b, .rk-list.dim .sc, .mv.dim .bar i { opacity: .4; }
 .mv.dim .val::after { content: " *"; color: var(--ink-3); }
+.drivers { grid-column: 1 / -1; margin-top: 6px; }
+.drivers h4 { font-size: 13.5px; font-weight: 600; margin: 0 0 6px; color: var(--ink-2); }
+.drivers ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.drivers li { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr) 6.5em; gap: 10px; align-items: center; font-size: 13.5px; }
+.drivers .db { height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.drivers .db i { display: block; height: 100%; border-radius: 3px; }
+.drivers .db i.up { background: var(--up); } .drivers .db i.down { background: var(--down); }
+.drivers .dv { font-size: 12.5px; text-align: right; }
+.drivers .dv.up { color: var(--up-text); } .drivers .dv.down { color: var(--down-text); }

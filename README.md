@@ -51,7 +51,8 @@ A university final-year project (2026), built to become a product. **New here? S
 | SEC 8-K event features | Filings downloaded and shown in the dashboard; features not written yet |
 | Live track record | Built 1 Dec: every published ranking (since 16 Nov) and range (since 1 Dec) is scored once its window ends, on the Track record page |
 | Warnings and model versions | Built 1 Dec: low-confidence and price-pinned notes; retrained models are checked before use and can be rolled back |
-| Insider purchases (SEC Form 4) | Data and features built; comparison with v1.0 pending |
+| Insider purchases (SEC Form 4), 8-K events, rolling-window test | Inputs built; comparisons with v1.0 pending |
+| Diagnostics | Every run split by size, sector and market mood; each input's skill by year and size; per-stock drivers of the rank on the site |
 | Chat assistant, accounts | Not built |
 
 ## What it does
@@ -322,7 +323,7 @@ Nothing here is committed to the repo: price and news data are licensed, and the
 | Server | Python standard library `http.server`, one background thread; ranking in a separate process | No framework needed at this size |
 | Hosting | AWS Lightsail, 1 GB, Sydney ($7 a month), Caddy for HTTPS, systemd service | Same program as on the PC; fits the budget |
 | Dashboard | Plain HTML, CSS and JavaScript; TradingView Lightweight Charts 5.3 (bundled in `app/vendor`) | No build step |
-| Tests | pytest, 57 tests, GitHub Actions on every push | Synthetic data, no keys needed |
+| Tests | pytest, 61 tests, GitHub Actions on every push | Synthetic data, no keys needed |
 | Settings and secrets | `config/settings.yaml`; API keys in `.env`, never committed | — |
 
 More detail, including the evaluation rules and how each feature avoids look-ahead: [`docs/architecture.md`](docs/architecture.md).
@@ -465,7 +466,7 @@ cd LatticeX
 python -m venv .venv
 .venv\Scripts\activate            # Windows cmd  (PowerShell: .venv\Scripts\Activate.ps1, macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-pytest -q                          # 57 tests, ~5 minutes, no data or keys needed
+pytest -q                          # 61 tests, ~5 minutes, no data or keys needed
 ```
 
 Try the full pipeline on synthetic data (no keys needed):

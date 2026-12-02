@@ -226,8 +226,13 @@ def score(verbose: bool = True, file=None, write: bool = True) -> dict | None:
            # per stock: [share of the model's inputs that were empty, days of prices seen]; for the low-confidence note
            "inputs": {t: [round(float(m), 3), int(traded.get(t, 0))] for t, m in zip(today["ticker"], miss)}}
     rows = []
+    from src.models import drivers as dr
+    out["drivers"] = {}                                                      # per stock and horizon: what moved the rank
     for h, members in nets.items():
         raw = forward(members, X.values)
+        names, C = dr.contributions(forward, members, X.values, feats)
+        for t, row in zip(today["ticker"], C):
+            out["drivers"].setdefault(t, {})[str(h)] = dr.top(names, row)
         k = meta["horizons"][str(h)]["k"]
         pct = pd.Series(raw).rank(pct=True).values                             # 1.0 = ranked highest
         pos = pd.Series(-raw).rank(method="first").astype(int).values          # 1 = ranked highest

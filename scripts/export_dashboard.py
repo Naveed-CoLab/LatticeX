@@ -138,6 +138,30 @@ def ranking_record() -> dict:
     return out
 
 
+def factor_record(n: int = 10) -> dict:
+    """Which inputs, each on its own, ranked stocks well in the v1.0 walk-forward test years: overall, per year and
+    per size third of the S&P 500 (factor_ic_*.csv written by scripts/run_experiment.py since 2 Dec 2026)."""
+    from src.models.drivers import family, label
+    out = {}
+    for h in vr.HORIZONS:
+        d = [x for x in sorted((ROOT / "results").glob(f"*_real_stock_h{h}_fund_sect")) if (x / "factor_ic_by_year.csv").exists()]
+        if not d:
+            continue
+        y = pd.read_csv(d[-1] / "factor_ic_by_year.csv", index_col=0)
+        sz = pd.read_csv(d[-1] / "factor_ic_by_size.csv", index_col=0) if (d[-1] / "factor_ic_by_size.csv").exists() else None
+        years = [c for c in y.columns if c != "all"]
+        rows = []
+        for f in y["all"].abs().sort_values(ascending=False).index[:n]:
+            r = {"input": label(f), "family": family(f), "ic": round(float(y.at[f, "all"]), 4),
+                 "same_sign_years": int((np.sign(y.loc[f, years]) == np.sign(y.at[f, "all"])).sum()), "years": len(years),
+                 "by_year": {c: round(float(y.at[f, c]), 4) for c in years}}
+            if sz is not None and f in sz.index:
+                r["by_size"] = {c: round(float(sz.at[f, c]), 4) for c in sz.columns}
+            rows.append(r)
+        out[str(h)] = {"run": d[-1].name, "inputs": rows}
+    return out
+
+
 def past_calls(px: pd.DataFrame, spy: pd.DataFrame, since: pd.Timestamp) -> dict:
     """The model's past calls for each stock, for the chart: {ticker: {h: [[date, 'top'|'bottom', score, result]]}}.
     A call = the stock was ranked in the top or bottom fifth for that look-ahead. Result = its return minus SPY's
@@ -396,7 +420,7 @@ def main() -> None:
         print(f"Model ranks for {rank['n']} stocks (model trained on data to {rank['model']['trained_through']})")
     from src.models import flags, live_record
     track = {"asof": f"{asof:%Y-%m-%d}", "calibrated_to": f"{CALIB_END:%Y-%m-%d}", "ranges": ranges,
-             "ranking": ranking_record(), "holdout": holdout_record(),
+             "ranking": ranking_record(), "holdout": holdout_record(), "factors": factor_record(),
              "live": live_record.score(live.load() if source == "live" else None),
              "model": {**rank["model"], "n": rank["n"]} if rank else None}
     (out / "track.json").write_text(json.dumps(track), encoding="utf-8")
@@ -495,7 +519,8 @@ def main() -> None:
                  "filings": filings, "sector": info.get(t, {}).get("sector"), "calls": calls.get(t),
                  "industry": info.get(t, {}).get("industry"), "warn": warn or None,
                  "rank": ({h: {"pos": v[0], "pct": v[1], "exp": v[2]} for h, v in rank["stocks"][t].items()}
-                          if rank and t in rank["stocks"] else None)}
+                          if rank and t in rank["stocks"] else None),
+                 "drivers": (rank.get("drivers") or {}).get(t) if rank else None}
         (out / "stocks" / f"{t}.json").write_text(json.dumps(stock, separators=(",", ":")), encoding="utf-8")
         sp = adj[-30:] / adj[-30:][0]
         index.append({"t": t, "name": stock["name"], "sec": info.get(t, {}).get("sector"), "price": stock["price"], "chg": stock["chg"],
