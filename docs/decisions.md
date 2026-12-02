@@ -284,3 +284,12 @@ After each experiment: add a row here (status IN / OUT / PENDING + one-line reas
 | 8-K event inputs | same paired rule as the other inputs | Filings counted from the SEC acceptance time (after 4 pm New York = next trading day) |
 | Training data beyond the S&P 500 | train on all US common stocks above a size floor, test only on S&P 500 members; WRDS (academic only) or Norgate | More examples without changing the test; see `data-plan.md` |
 | Short interest | deferred | FINRA's free exchange-listed history is about 5 rolling years; the test needs 2012–2024 |
+
+## v1.2 candidates, rules fixed 3 Dec 2026 before any run
+
+| Candidate | What it is | Adopted only if |
+|---|---|---|
+| **Six more price inputs** (`--extra`) | Closeness to the 52-week high (George & Hwang 2004), residual momentum (Blitz, Huij & Martens 2011), the biggest one-day gain in a month (Bali, Cakici & Whitelaw 2011), same-month seasonality over five years (Heston & Sadka 2008), price impact (Amihud 2002), and the six-month return of the other companies in the same two-digit SEC industry (Moskowitz & Grinblatt 1999). All from prices up to the day's close; ranked across stocks | Judged together with the long-term inputs, below. Alone at 20 days: reported, not decisive |
+| **Long-term + six inputs** (v1.2) | `--long-term --extra` | Rank IC higher than v1.0 at all three horizons, better in most of the 13 years at each, and paired t averaged over the three horizons of 2 or more (the rule that kept the long-term inputs out on 2 Dec) |
+| **Tuning** (`--tune`) | In each fold, six net settings (v1.0; 128-64; 32-16; dropout 0.3; learning rate 3e-4; 128-64 with dropout 0.3) are each trained on the older training years and the best on the fold's latest training years is kept; the test year is never seen | Paired t of 2 or more at 20 days against the same inputs without tuning (`--long-term --extra --tune` against `--long-term --extra`), and better in most years |
+

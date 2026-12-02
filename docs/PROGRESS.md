@@ -86,6 +86,11 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 
 ## Work log (newest first)
 
+### 3 Dec 2026 — v1.2 batch ready: six more price inputs and a fixed tuning grid
+- `--extra` (`src/features/extra.py`): closeness to the 52-week high, residual momentum, biggest one-day gain in a month, same-month seasonality, price impact, industry momentum (two-digit SEC code, peers only). Test: scrambling later prices changes nothing earlier; each input computes as described.
+- `--tune`: six net settings fixed in advance, chosen per fold on the fold's own latest training years; the choice per fold is saved in the run's `config.json`.
+- Rules fixed before running (`decisions.md`, v1.2 candidates). Colab: `python -m scripts.colab_run` now runs the 9-run v1.2 set and prints each run against v1.0, and tuned runs against their untuned twins. 63 tests pass.
+
 ### 2 Dec 2026 — Website redesigned for everyday investors
 - One idea on every page: the past in ink, the future in cobalt; big numbers in Archivo at full width. Stock page: price and a large chart first, then *Looking ahead* (likely range and score out of 10, side by side, with the look-ahead buttons beside them); explanations fold away. Overview opens with the S&P 500's move in one number and the model's view. Track record opens with the share of ranges that held. Right-hand panel removed; market tape only on the Overview. Checked at 1440 px and 390 px, light and dark, with real data from 17 Nov.
 

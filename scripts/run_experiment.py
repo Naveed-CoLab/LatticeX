@@ -67,7 +67,7 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
                 raw_prices: pd.DataFrame | None = None, fundamentals: pd.DataFrame | None = None,
                 use_long: bool = False, risk_target: bool = False, use_insiders: bool = False,
                 insider_trades: pd.DataFrame | None = None, use_events: bool = False,
-                events: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list]:
+                events: pd.DataFrame | None = None, use_extra: bool = False) -> tuple[pd.DataFrame, list]:
     """raw_prices / fundamentals: tables to use instead of the files in data/clean. Daily scoring passes the
     recent, extended tables here so that research and daily use build features with exactly the same code."""
     universe = load_universe() if source == "real" else None
@@ -145,6 +145,16 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
         panel = panel.merge(event_features(events if events is not None else pd.read_parquet(ef), stocks,
                                            s["features"]["cross_sectional_rank"]), on=["date", "ticker"], how="left")
         feature_cols += EVENT_FEATURES
+    if use_extra:
+        from src.features.extra import EXTRA_FEATURES, extra_features, industry_codes
+        codes = industry_codes() if source == "real" else {}
+        if source == "real" and not codes:
+            print("note: no company industry codes (data/clean/companies.json): ind_mom stays empty")
+        ex = extra_features(prices, s["benchmark"], codes)
+        panel = panel.merge(ex, on=["date", "ticker"], how="left")
+        for c in EXTRA_FEATURES:                       # ranked across stocks on each date, like every other input
+            panel[c] = panel.groupby(["date", "asset"])[c].rank(pct=True) - 0.5
+        feature_cols += EXTRA_FEATURES
     if use_long or risk_target:
         px = prices[["date", "ticker", "adj_close"]].sort_values(["ticker", "date"])
         gp = px.groupby("ticker", sort=False)["adj_close"]
@@ -191,7 +201,7 @@ def make_model(name: str, s: dict, objective: str = "regression"):
     if name == "lightgbm":
         return LGBMForecaster()
     if name == "mlp":
-        return MLPSeeds(loss=s.get("mlp_loss", "mse"))
+        return MLPSeeds(loss=s.get("mlp_loss", "mse"), **s.get("mlp_cfg", {}))
     if name == "ridge":
         return RidgeForecaster()
     raise ValueError(name)
@@ -200,6 +210,33 @@ def make_model(name: str, s: dict, objective: str = "regression"):
 def fit_xgb_shrunk(train: pd.DataFrame, y_col: str, feats: list, s: dict,
                    objective: str = "regression") -> tuple[XGBForecaster, float]:
     return fit_shrunk("xgboost", train, y_col, feats, s, objective)
+
+
+# The settings tried when --tune is on, fixed before any run (docs/decisions.md). The first is v1.0.
+TUNE_GRID = [
+    {"hidden": (64, 32), "dropout": 0.1, "lr": 1e-3},
+    {"hidden": (128, 64), "dropout": 0.1, "lr": 1e-3},
+    {"hidden": (32, 16), "dropout": 0.1, "lr": 1e-3},
+    {"hidden": (64, 32), "dropout": 0.3, "lr": 1e-3},
+    {"hidden": (64, 32), "dropout": 0.1, "lr": 3e-4},
+    {"hidden": (128, 64), "dropout": 0.3, "lr": 1e-3},
+]
+
+
+def pick_mlp_settings(inner: pd.DataFrame, val: pd.DataFrame, y_col: str, feats: list, s: dict, how: str) -> dict:
+    """Train one net per setting on the older training years, keep the one that ranks the fold's latest
+    training years best (mean per-date rank IC). Test years are never seen; ties go to the earlier setting."""
+    from src.models.ensemble import MLPForecaster
+    best, best_ic = TUNE_GRID[0], -np.inf
+    for cfg in TUNE_GRID:
+        m = MLPForecaster(seed=42, loss=s.get("mlp_loss", "mse"), **cfg).fit(inner[feats], transform_target(inner, y_col, how),
+                                                                           dates=inner["date"].values)
+        v = pd.DataFrame({"d": val["date"].values, "p": m.predict(val[feats]), "y": val[y_col].values})
+        ic = float(v.groupby("d")[["p", "y"]].apply(lambda g: g["p"].rank().corr(g["y"].rank())).mean())
+        if ic > best_ic + 1e-9:
+            best, best_ic = cfg, ic
+    s.setdefault("_picked", []).append({**best, "val_ic": round(best_ic, 4)})
+    return best
 
 
 def fit_shrunk(name: str, train: pd.DataFrame, y_col: str, feats: list, s: dict,
@@ -217,6 +254,8 @@ def fit_shrunk(name: str, train: pd.DataFrame, y_col: str, feats: list, s: dict,
     inner_end = cut - pd.offsets.BDay(s["folds"]["embargo_days"])
     inner, val = train[train["date"] <= inner_end], train[train["date"] >= cut]
     k, val_ic = 1.0, float("nan")
+    if s.get("tune") and name == "mlp" and len(inner) > 1000 and len(val) > 200:
+        s = {**s, "mlp_cfg": pick_mlp_settings(inner, val, y_col, feats, s, how)}
     if len(inner) > 1000 and len(val) > 200:
         m = make_model(name, s, objective).fit(inner[feats], transform_target(inner, y_col, how),
                                                dates=inner["date"].values)
@@ -258,8 +297,10 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
         n_stocks=60, train_step=1, name=None, verbose=True, asset="stock", use_macro=False,
         shrink=True, use_news=False, start_year=None, use_fund=False, use_sectors=False,
         objective="regression", use_kronos=False, use_timesfm=False, target="spy", holdout_test=False,
-        loss="mse", use_long=False, use_insiders=False, use_events=False, window_years=None) -> dict:
+        loss="mse", use_long=False, use_insiders=False, use_events=False, window_years=None,
+        use_extra=False, tune=False) -> dict:
     s = load_settings()
+    s["tune"] = tune                                   # pick the net's settings per fold from a fixed grid (see TUNE_GRID)
     s["mlp_loss"] = loss                               # "mse" (v1.0) or "rankmix" (squared error + ranking, v1.1 test)
     h = horizon or s["main_horizon"]
     y, end_col = f"y_{h}", f"target_end_{h}"
@@ -273,7 +314,7 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
                                use_kronos, kronos_model="kronos" in models,
                                use_timesfm=use_timesfm, timesfm_model="timesfm" in models,
                                use_long=use_long, risk_target=target == "riskadj", use_insiders=use_insiders,
-                               use_events=use_events)
+                               use_events=use_events, use_extra=use_extra)
     panel = panel[panel["asset"] == asset].reset_index(drop=True)
     if panel.empty:
         raise SystemExit(f"No rows for asset type '{asset}'. Check the 'type' column in config/universe.csv.")
@@ -369,7 +410,7 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
                .unstack("model"))
 
     tag = (f"{source}{'_' + signal if source == 'synthetic' else ''}_{asset}_h{h}"
-           f"{'_fund' if use_fund else ''}{'_sect' if use_sectors else ''}{'_kron' if use_kronos else ''}{'_tfm' if use_timesfm else ''}{'_sectgt' if target == 'sector' else ''}{'_risktgt' if target == 'riskadj' else ''}{'_long' if use_long else ''}{'_ins' if use_insiders else ''}{'_ev' if use_events else ''}{f'_win{window_years}' if window_years else ''}{'_rankloss' if loss == 'rankmix' else ''}{'_rank' if objective == 'rank' else ''}{'_macro' if use_macro else ''}{'_news' if use_news else ''}{f'_from{start_year}' if start_year else ''}{'_HOLDOUT' if holdout_test else ''}")
+           f"{'_fund' if use_fund else ''}{'_sect' if use_sectors else ''}{'_kron' if use_kronos else ''}{'_tfm' if use_timesfm else ''}{'_sectgt' if target == 'sector' else ''}{'_risktgt' if target == 'riskadj' else ''}{'_long' if use_long else ''}{'_ins' if use_insiders else ''}{'_ev' if use_events else ''}{'_x12' if use_extra else ''}{'_tune' if tune else ''}{f'_win{window_years}' if window_years else ''}{'_rankloss' if loss == 'rankmix' else ''}{'_rank' if objective == 'rank' else ''}{'_macro' if use_macro else ''}{'_news' if use_news else ''}{f'_from{start_year}' if start_year else ''}{'_HOLDOUT' if holdout_test else ''}")
     out = path("results") / (name or f"{datetime.now():%Y%m%d_%H%M}_{tag}")
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / "metrics.csv", index=False)
@@ -385,7 +426,7 @@ def run(source="synthetic", signal="none", models=("random_walk", "xgboost"), ho
     (out / "dm_tests.json").write_text(json.dumps(dm, indent=2))
     (out / "config.json").write_text(json.dumps({
         "source": source, "signal": signal, "asset": asset, "horizon": h, "models": list(models),
-        "features": feats, "macro": use_macro, "news": use_news, "fundamentals": use_fund, "sectors": use_sectors, "kronos": use_kronos, "timesfm": use_timesfm, "target": target, "objective": objective, "loss": loss, "long_term": use_long, "insiders": use_insiders, "events": use_events, "window_years": window_years, "start_year": start_year, "shrink": shrink, "train_step": train_step,
+        "features": feats, "macro": use_macro, "news": use_news, "fundamentals": use_fund, "sectors": use_sectors, "kronos": use_kronos, "timesfm": use_timesfm, "target": target, "objective": objective, "loss": loss, "long_term": use_long, "insiders": use_insiders, "events": use_events, "window_years": window_years, "extra": use_extra, "tune": tune, "start_year": start_year, "shrink": shrink, "train_step": train_step,
         "holdout_test": holdout_test, "n_tickers": int(panel["ticker"].nunique()), "settings": s}, indent=2, default=str))
 
     if verbose:
@@ -426,6 +467,8 @@ if __name__ == "__main__":
                    help="neural net training loss: squared error (v1.0) or squared error + ranking of stocks per date")
     p.add_argument("--insiders", action="store_true", help="add insider-trading inputs (SEC Form 4; needs insider_trades.parquet)")
     p.add_argument("--events", action="store_true", help="add 8-K event inputs (needs sec_events.parquet)")
+    p.add_argument("--extra", action="store_true", help="add six more price inputs: 52-week high, residual momentum, lottery, seasonality, price impact, industry momentum")
+    p.add_argument("--tune", action="store_true", help="pick the neural net's settings in each fold from a fixed grid, on that fold's validation years only")
     p.add_argument("--window-years", type=int, help="adaptation test: train each fold only on its latest N years")
     p.add_argument("--long-term", action="store_true", help="add 3- and 5-year trend inputs (skipping the latest year)")
     p.add_argument("--target", choices=["spy", "sector", "riskadj"], default="spy",
@@ -448,5 +491,5 @@ if __name__ == "__main__":
         asset=a.asset, use_macro=a.macro, shrink=not a.no_shrink, use_news=a.news,
         start_year=a.start_year, use_fund=a.fundamentals, use_sectors=a.sectors,
         objective="rank" if a.rank else "regression", use_kronos=a.kronos, use_timesfm=a.timesfm, target=a.target, loss=a.loss, use_long=a.long_term, use_insiders=a.insiders,
-        use_events=a.events, window_years=a.window_years,
+        use_events=a.events, window_years=a.window_years, use_extra=a.extra, tune=a.tune,
         holdout_test=a.holdout)

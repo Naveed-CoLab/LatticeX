@@ -1,6 +1,7 @@
 """Run several experiments side by side on one machine (Google Colab A100, or any PC with enough memory).
 
-    python -m scripts.colab_run                         the standard set below, as many at once as memory allows
+    python -m scripts.colab_run                         the newest standard set (v12), as many at once as memory allows
+    python -m scripts.colab_run --set v11               the 2 Dec set (insiders, 8-K, windows, long-term)
     python -m scripts.colab_run --workers 3             at most 3 at once
     python -m scripts.colab_run --jobs "--horizon 5" "--horizon 5 --long-term"     your own list (added to BASE)
     python -m scripts.colab_run --compare               only print the comparison of finished runs with v1.0
@@ -32,6 +33,17 @@ JOBS = [
     "--horizon 5", "--horizon 5 --long-term",           # the 5- and 60-day checks for the long-term inputs
     "--horizon 60", "--horizon 60 --long-term",
 ]
+# v1.2 batch (3 Dec 2026): six more price inputs, a small fixed tuning grid, and both with the long-term inputs
+V12 = [
+    "--horizon 20",                                     # v1.0 again in the same session, for the paired comparison
+    "--horizon 20 --extra",
+    "--horizon 20 --tune",
+    "--horizon 20 --long-term --extra",
+    "--horizon 20 --long-term --extra --tune",
+    "--horizon 5", "--horizon 5 --long-term --extra",
+    "--horizon 60", "--horizon 60 --long-term --extra",
+]
+SETS = {"v11": JOBS, "v12": V12}
 GB_PER_RUN = 9.0
 
 
@@ -56,6 +68,9 @@ def check_data(jobs: list) -> None:
         need.add("insider_trades.parquet")
     if any("--events" in j for j in jobs) or any("--insiders" in j for j in jobs):
         need.add("sec_events.parquet")
+    if any("--extra" in j for j in jobs) and not (ROOT / "data" / "clean" / "companies.json").exists():
+        print("note: data/clean/companies.json is missing, so the industry-momentum input stays empty. Copy it from "
+              "D:\\Lattice IQ\\data\\live\\companies.json to the same Drive folder as the other files.")
     missing = [n for n in sorted(need) if not (ROOT / "data" / "clean" / n).exists()]
     if missing:
         raise SystemExit(f"Missing in data/clean: {', '.join(missing)}. Copy them from the PC (data\\clean) to the "
@@ -125,6 +140,20 @@ def compare() -> None:
             rows.append({"horizon": h, "run": d.name.split("_real_stock_")[1], "rank_ic": round(r["ic_b"], 4),
                          "v1.0": round(r["ic_a"], 4), "gain": round(r["diff"], 4), "paired_t": round(r["paired_t"], 2),
                          "years_better": r["years_better"]})
+    # tuning is judged against the same inputs without tuning
+    for d in runs:
+        if not d.name.endswith("_tune"):
+            continue
+        tag = d.name.split("_real_stock_")[1][:-len("_tune")]
+        twin = [x for x in runs if x.name.endswith("_real_stock_" + tag)]
+        if not twin:
+            continue
+        h = int(json.loads((d / "config.json").read_text(encoding="utf-8"))["horizon"])
+        lags = max(math.ceil(h / s["eval_step"]) - 1, 0)
+        a_, b_ = [pd.read_parquet(x / "predictions.parquet").query("model == 'mlp'").drop(columns="model") for x in (twin[-1], d)]
+        r = bd.paired(a_, b_, lags).set_index(["split", "group"]).loc[("all", "all")]
+        rows.append({"horizon": h, "run": f"{tag}: tuned vs not", "rank_ic": round(r["ic_b"], 4), "v1.0": round(r["ic_a"], 4),
+                     "gain": round(r["diff"], 4), "paired_t": round(r["paired_t"], 2), "years_better": r["years_better"]})
     if rows:
         pd.set_option("display.width", 160)
         print("\nEach run against v1.0 of the same horizon (adopt only with paired t about 2+, better in most years):")
@@ -134,11 +163,12 @@ def compare() -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", nargs="+", help="run these instead of the standard set (each is added to the base options)")
+    ap.add_argument("--set", choices=sorted(SETS), default="v12", help="which standard set to run (default: the newest)")
     ap.add_argument("--workers", type=int, help="how many runs at once (default: memory / 9 GB, at most 4)")
     ap.add_argument("--compare", action="store_true", help="only compare finished runs")
     a = ap.parse_args()
     if not a.compare:
-        jobs = a.jobs or JOBS
+        jobs = a.jobs or SETS[a.set]
         check_data(jobs)
         mem = memory_gb()
         workers = a.workers or max(1, min(4, int((mem - 4) // GB_PER_RUN)))

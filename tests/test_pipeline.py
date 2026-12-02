@@ -1312,3 +1312,31 @@ def test_shadow_scores_only_finished_windows_against_the_market():
     assert set(o["date"]) == set(days[:7])                       # days 8 and 9 still have open 5-day windows
     s = summary(o)
     assert s["ic"].mean() > 0.99 and s["top"] == 1.0 and s["bottom"] == 0.0
+
+
+def test_extra_inputs_use_only_the_past_and_compute_as_described():
+    from src.features.extra import EXTRA_FEATURES, extra_features
+    rng = np.random.default_rng(5)
+    days = pd.bdate_range("2014-01-01", periods=1500)
+    rows = []
+    for k, t in enumerate(["SPY"] + [f"S{i}" for i in range(8)]):
+        px = 100 * np.exp(np.cumsum(rng.normal(0.0003, 0.01 + 0.002 * k, len(days))))
+        rows.append(pd.DataFrame({"date": days, "ticker": t, "adj_close": px, "volume": rng.integers(1e5, 1e6, len(days)).astype(float)}))
+    prices = pd.concat(rows, ignore_index=True)
+    sic = {f"S{i}": 35 if i < 4 else 60 for i in range(8)}
+    f = extra_features(prices, "SPY", sic).set_index(["date", "ticker"])
+    cut = days[1100]
+    changed = prices.copy()
+    later = changed["date"] > cut
+    changed.loc[later, "adj_close"] *= rng.uniform(0.5, 2.0, later.sum())          # scramble the future
+    g = extra_features(changed, "SPY", sic).set_index(["date", "ticker"])
+    early = f.index.get_level_values("date") <= cut
+    pd.testing.assert_frame_equal(f[early], g[early])
+    s0 = prices[prices["ticker"] == "S0"].set_index("date")["adj_close"]
+    d = days[900]
+    assert f.at[(d, "S0"), "hi52"] == pytest.approx(s0[d] / s0.loc[:d].tail(252).max() - 1)
+    assert f.at[(d, "S0"), "max_21"] == pytest.approx(s0.pct_change().loc[:d].tail(21).max())
+    mom = {t: (lambda s: s.shift(21)[d] / s.shift(126)[d] - 1)(prices[prices["ticker"] == t].set_index("date")["adj_close"]) for t in sic}
+    assert f.at[(d, "S0"), "ind_mom"] == pytest.approx(np.mean([mom[t] for t in ("S1", "S2", "S3")]))   # peers only, not itself
+    assert f.loc[(slice(None), "S0"), "season"].loc[: days[260]].isna().all()       # needs two past years first
+    assert set(EXTRA_FEATURES) <= set(f.columns)
