@@ -1,22 +1,32 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen_stock_dark.png">
-    <img alt="The LatticeIQ stock page: today's price, the model's score against the market, where the price is likely to be in 5, 20 and 60 trading days, and the price chart" src="docs/assets/screen_stock_light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo_dark.svg">
+    <img alt="LatticeIQ" src="docs/assets/logo.svg" height="56">
   </picture>
 </p>
 
+<h3 align="center">Where every S&amp;P 500 stock is likely to go</h3>
+
 <p align="center">
-  <b>How do S&P 500 stocks rank against the market over the next 5, 20 and 60 trading days, and how far could each price move?</b>
+  A likely price range and a score from 1 to 10 against the market for each stock, 5, 20 and 60 trading days ahead,<br>
+  tested on 13 years without look-ahead and tracked live.
 </p>
 
 <p align="center">
   <a href="https://github.com/Naveed-CoLab/LatticeX/actions/workflows/tests.yml"><img src="https://github.com/Naveed-CoLab/LatticeX/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white" alt="python">
-  <img src="https://img.shields.io/badge/PyTorch-neural%20net-EE4C2C?logo=pytorch&logoColor=white" alt="pytorch">
-  <img src="https://img.shields.io/badge/NumPy-daily%20scoring-013243?logo=numpy&logoColor=white" alt="numpy">
-  <img src="https://img.shields.io/badge/Kaggle-T4%20x2-20BEFF?logo=kaggle&logoColor=white" alt="kaggle">
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="license">
-  <img src="https://img.shields.io/badge/status-research%20preview-orange" alt="status">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3045D8?logo=python&logoColor=white" alt="python">
+  <img src="https://img.shields.io/badge/PyTorch-neural%20net-3045D8?logo=pytorch&logoColor=white" alt="pytorch">
+  <img src="https://img.shields.io/badge/NumPy-daily%20scoring-3045D8?logo=numpy&logoColor=white" alt="numpy">
+  <img src="https://img.shields.io/badge/Kaggle%20%2B%20Colab-GPU-3045D8?logo=kaggle&logoColor=white" alt="kaggle and colab">
+  <img src="https://img.shields.io/badge/license-MIT-17202C" alt="license">
+  <img src="https://img.shields.io/badge/status-research%20preview-17202C" alt="status">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen_stock_dark.png">
+    <img alt="The LatticeIQ stock page: the price, a chart with the likely range ahead, and the likely price range and score out of 10 for the chosen look-ahead" src="docs/assets/screen_stock_light.png" width="100%">
+  </picture>
 </p>
 
 <p align="center">
@@ -72,7 +82,7 @@ For every S&P 500 stock, after each market close:
 
 | Overview | Track record |
 |---|---|
-| <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen_overview_dark.png">  <img alt="The Overview page: market strip, stocks up and down, earnings calendar, biggest moves, highest and lowest ranked stocks" src="docs/assets/screen_overview_light.png" width="100%"></picture> | <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen_record_dark.png">  <img alt="The Track record page: how often each range held on 2012–2024 and on the unseen 2025–26 data" src="docs/assets/screen_record_light.png" width="100%"></picture> |
+| <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen_overview_dark.png">  <img alt="The Overview page: the S&amp;P 500's move, the model's view of which stocks may beat or lag the market, how far prices may move, earnings, biggest moves" src="docs/assets/screen_overview_light.png" width="100%"></picture> | <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen_record_dark.png">  <img alt="The Track record page: how often the 4-in-5 range held the price on 2012–2024, on unseen 2025–26 data and live" src="docs/assets/screen_record_light.png" width="100%"></picture> |
 
 <p align="center">
   <picture>

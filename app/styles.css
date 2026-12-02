@@ -617,3 +617,218 @@ td small { display: block; color: var(--ink-3); font-size: 12px; }
 .drivers .db i.up { background: var(--up); } .drivers .db i.down { background: var(--down); }
 .drivers .dv { font-size: 12.5px; text-align: right; }
 .drivers .dv.up { color: var(--up-text); } .drivers .dv.down { color: var(--down-text); }
+
+/* ======================================================================================================
+   Redesign, Dec 2026. The past is ink, the future is cobalt: prices that happened are neutral; the cone, the
+   ranges, the score and every date ahead are the one colour. Green and red only say how much something changed.
+   Big numbers are set expanded (Archivo at 125% width), like a ticker board; text stays at normal width.
+   ====================================================================================================== */
+:root {
+  --paper: #ffffff; --sheet: #ffffff; --sunk: #f3f5f8; --ink: #17202c; --ink-2: #586273; --ink-3: #8b95a3;
+  --rule: #e4e7ec; --rule-soft: #eef0f3;
+  --cone: #3045d8; --cone-90: rgba(48, 69, 216, 0.09); --cone-80: rgba(48, 69, 216, 0.18); --cone-50: rgba(48, 69, 216, 0.34);
+  --cone-one: rgba(48, 69, 216, 0.17); --cone-wash: #eceefd; --cone-ink: #2235c4;
+  --past-fill: rgba(23, 32, 44, 0.07); --past-fill-0: rgba(23, 32, 44, 0);
+  --up: #0c9b63; --down: #e0483f; --up-text: #077a4c; --down-text: #c4362d; --up-wash: #e4f5ec; --down-wash: #fcebe9;
+  --focus: #3045d8; --lift: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0b1018; --sheet: #0b1018; --sunk: #131a25; --ink: #edf1f6; --ink-2: #a3adbb; --ink-3: #6e7a8b;
+    --rule: #222c3a; --rule-soft: #19212d;
+    --cone: #8794ff; --cone-90: rgba(135, 148, 255, 0.11); --cone-80: rgba(135, 148, 255, 0.22); --cone-50: rgba(135, 148, 255, 0.40);
+    --cone-one: rgba(135, 148, 255, 0.22); --cone-wash: #1a2150; --cone-ink: #a9b2ff;
+    --past-fill: rgba(237, 241, 246, 0.07); --past-fill-0: rgba(237, 241, 246, 0);
+    --up: #23b97a; --down: #f0574d; --up-text: #46d095; --down-text: #ff7b71; --up-wash: #0f2c1f; --down-wash: #3a1a19;
+    --focus: #a9b2ff;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0b1018; --sheet: #0b1018; --sunk: #131a25; --ink: #edf1f6; --ink-2: #a3adbb; --ink-3: #6e7a8b;
+  --rule: #222c3a; --rule-soft: #19212d;
+  --cone: #8794ff; --cone-90: rgba(135, 148, 255, 0.11); --cone-80: rgba(135, 148, 255, 0.22); --cone-50: rgba(135, 148, 255, 0.40);
+  --cone-one: rgba(135, 148, 255, 0.22); --cone-wash: #1a2150; --cone-ink: #a9b2ff;
+  --past-fill: rgba(237, 241, 246, 0.07); --past-fill-0: rgba(237, 241, 246, 0);
+  --up: #23b97a; --down: #f0574d; --up-text: #46d095; --down-text: #ff7b71; --up-wash: #0f2c1f; --down-wash: #3a1a19;
+  --focus: #a9b2ff;
+}
+body { font-size: 15px; line-height: 1.5; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* top bar: quieter; the look-ahead lives next to the forecast on a stock's page */
+.top { border-bottom-color: var(--rule-soft); }
+@media (min-width: 781px) { .top { height: 64px; } }
+.views button { font-size: 15px; }
+body[data-page="stocks"] .top .look { display: none; }
+body:not([data-page="overview"]) .tape { display: none; }
+
+/* stocks page: list on the left, one reading column, no side panel */
+.stocks { grid-template-columns: 300px minmax(0, 1fr); }
+.stage { max-width: 920px; width: 100%; margin: 0 auto; padding: 32px 40px 56px; }
+.head .who { gap: 14px; }
+.symline h1 { font-size: 24px; font-stretch: 112%; font-weight: 700; letter-spacing: -0.01em; }
+.px { margin-top: 18px; gap: 6px 16px; }
+.price { font-size: clamp(44px, 5.6vw, 66px); font-stretch: 125%; font-weight: 650; letter-spacing: -0.015em; }
+.chgline { font-size: 15px; }
+.pxnote { font-size: 13.5px; color: var(--ink-3); }
+
+/* the chart sits on the page, not in a card */
+.chartcard { margin-top: 22px; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.chart { height: clamp(340px, 50vh, 470px); padding: 0; }
+.chartcard .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 10px 0 0; border-top: 1px solid var(--rule-soft); }
+.chartcard .toolbar .perf { order: 3; flex: 1 0 100%; margin: 0; font-size: 13.5px; color: var(--ink-2); }
+.chartcard .toolbar .tools { margin-left: auto; }
+.chartcard .legend { padding: 8px 0 0; font-size: 12.5px; color: var(--ink-3); }
+.chartcard.max { background: var(--sheet); border-radius: 16px; padding: 14px; }
+
+/* looking ahead: the two numbers that matter, large, in the colour of the future */
+.ahead { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--rule); }
+.ahead-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.ahead-top h2 { margin: 0; font-size: 20px; font-stretch: 112%; font-weight: 700; color: var(--ink); }
+.seg.hz { background: none; padding: 0; gap: 4px; border: 0; }
+.seg.hz button { border-radius: 999px; padding: 7px 14px; font-size: 14px; color: var(--ink-2); background: none; border: 1px solid var(--rule); }
+.seg.hz button[aria-pressed="true"] { background: var(--cone); border-color: var(--cone); color: #fff; font-weight: 600; box-shadow: none; }
+:root[data-theme="dark"] .seg.hz button[aria-pressed="true"] { color: #0b1018; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg.hz button[aria-pressed="true"] { color: #0b1018; } }
+.ahead-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px 48px; margin-top: 24px; }
+.fig { min-width: 0; }
+.fig + .fig { border-left: 1px solid var(--rule); padding-left: 40px; }
+.fig p { margin: 0; }
+.fig-k { font-size: 14px; color: var(--ink-2); }
+.fig-v { margin-top: 6px !important; font-stretch: 125%; font-weight: 650; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.08;
+  letter-spacing: -0.01em; color: var(--cone-ink); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.fig-v i { font-style: normal; font-stretch: 100%; font-weight: 400; font-size: 0.45em; color: var(--ink-3); }
+.fig-v .sc { font-weight: 650; }
+.fig-v small { font-size: 0.5em; font-weight: 500; color: var(--ink-3); margin-left: -6px; }
+.fig-v.dim { color: var(--ink-3); }
+.fig-v.none { font-size: 22px; color: var(--ink-3); }
+.fig-s { margin-top: 8px !important; font-size: 14px; color: var(--ink-2); }
+.fig-s .e { margin-right: 6px; }
+.fig .proof { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
+.dial { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 14px; max-width: 260px; }
+.dial i { height: 6px; border-radius: 3px; background: var(--rule); }
+.dial i.past { background: var(--cone-80); }
+.dial i.on { background: var(--cone); }
+#rankbox { margin-top: 22px; }
+#rankbox .drivers { margin-top: 0; }
+#rankbox .fine { margin-top: 14px; max-width: 64ch; }
+.fcnote { margin-top: 10px; color: var(--ink-3); }
+.rk-note { margin: 0 0 14px; }
+
+/* facts about the stock: quiet chips and a row of key numbers */
+.chips { margin-top: 30px; gap: 8px; }
+.chips .chip { background: var(--sunk); border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13.5px; color: var(--ink-2); }
+.chips .chip b { color: var(--ink); }
+.tiles { margin-top: 18px; gap: 0; border-top: 1px solid var(--rule-soft); }
+.tiles .tile { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 14px 18px 4px 0; }
+
+/* the details, folded away until asked for */
+.side { position: static; height: auto; max-height: none; overflow: visible; background: none; border: 0; padding: 0; margin-top: 30px; }
+details.more { border-top: 1px solid var(--rule); }
+details.more:last-of-type { border-bottom: 1px solid var(--rule); }
+details.more > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; padding: 18px 28px 18px 0; position: relative; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after { content: ""; position: absolute; right: 4px; top: 24px; width: 8px; height: 8px; border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3); transform: rotate(45deg); transition: transform 0.15s; }
+details.more[open] > summary::after { transform: rotate(-135deg); top: 28px; }
+details.more > summary h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+details.more .sum-hint { font-size: 13.5px; color: var(--ink-3); }
+details.more > :not(summary) { margin-bottom: 18px; }
+details.more .fc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+details.more .fc button { border-radius: 12px; }
+.say { margin-top: 12px; font-size: 13.5px; color: var(--ink-2); max-width: 64ch; }
+.analyst { margin-top: 40px; }
+.analyst h2 { font-size: 18px; font-stretch: 112%; }
+
+@media (max-width: 1100px) {
+  .stage { padding: 24px 24px 48px; }
+}
+@media (max-width: 780px) {
+  .stocks { grid-template-columns: minmax(0, 1fr); }
+  .stage { padding: 18px 16px 40px; }
+  .ahead-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .fig + .fig { border-left: 0; padding-left: 0; border-top: 1px solid var(--rule-soft); padding-top: 22px; }
+  details.more .fc { grid-template-columns: minmax(0, 1fr); }
+}
+.chart table { border: 0; border-radius: 0; background: none; overflow: visible; }
+.tiles { border: 0; border-top: 1px solid var(--rule-soft); border-radius: 0; background: none; }
+.tiles .tile:last-child { border-right: 0; }
+
+/* the look-ahead sits next to what it changes, not in the top bar */
+.top .look { display: none; }
+
+/* overview: the day in one number, then the model's view, then everything else */
+.overview { padding: 40px 40px 64px; }
+.overview > div { max-width: 1080px; }
+.hero { padding-bottom: 8px; }
+.hero p { margin: 0; }
+.hero-k { font-size: 16px; color: var(--ink-2); }
+.hero-v { margin-top: 4px !important; font-size: clamp(48px, 7vw, 84px); font-stretch: 125%; font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
+.hero-v.up { color: var(--up-text); } .hero-v.down { color: var(--down-text); }
+.hero .lede { margin-top: 14px; font-size: 18px; }
+.hero .breadth { margin-top: 20px; height: 8px; max-width: 560px; }
+.hero .status { margin-top: 14px; }
+.ov { margin-top: 56px; }
+.ov-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.overview .ov h2 { margin: 0 0 6px; font-size: 22px; font-stretch: 112%; font-weight: 700; }
+.overview .ov-top h2 { margin: 0; }
+.overview .ov-top + p { margin-top: 6px; }
+.overview .ov p { color: var(--ink-2); max-width: 60ch; margin-bottom: 18px; }
+.pair { gap: 40px; }
+.board { background: none; border: 0; border-radius: 0; overflow: visible; }
+.board h3 { padding: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.mv { padding-left: 0; padding-right: 0; }
+.mv .bar.f i { background: var(--cone); }
+.mv .val.sc { font-stretch: 112%; font-weight: 650; color: var(--cone-ink); font-size: 16px; min-width: 3.2em; text-align: right; }
+.mv .val.sc small { font-size: 11px; font-weight: 500; color: var(--ink-3); margin-left: 1px; }
+.mv .bar i.w { background: var(--cone-50); }
+.cal2 { border-top: 1px solid var(--rule); }
+.crow { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--rule-soft); align-items: start; }
+.crow .cd b { display: block; font-weight: 600; }
+.crow .cd small { color: var(--ink-3); font-size: 12.5px; }
+.crow .ct { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.crow .tick { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--sunk); border: 0; font-weight: 600; font-size: 13.5px; }
+.crow .more { border: 0; background: none; color: var(--cone-ink); font-size: 13.5px; text-decoration: underline; }
+.overview .flags { border-top: 1px solid var(--rule); }
+@media (max-width: 780px) {
+  .overview { padding: 24px 16px 48px; }
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .crow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
+/* track record: the honest number first, then the evidence; tables are ruled, not boxed */
+.record { padding: 40px 40px 64px; }
+.record > div { max-width: 1080px; }
+.rec .ov-top { align-items: center; }
+.rec-figs { display: flex; flex-wrap: wrap; gap: 24px 56px; margin-top: 10px; }
+.rec-figs > div { min-width: 200px; max-width: 280px; }
+.rec-figs > div + div { border-left: 1px solid var(--rule); padding-left: 40px; }
+.rec-v { margin: 0; font-size: clamp(44px, 6vw, 72px); font-stretch: 125%; font-weight: 650; line-height: 1.02; letter-spacing: -0.02em; color: var(--cone-ink); }
+.rec .lede { margin-top: 20px; }
+table { border: 0; border-radius: 0; background: none; border-top: 1px solid var(--rule); overflow: visible; }
+thead th { background: none; color: var(--ink-3); font-weight: 500; }
+.years { background: none; border: 0; border-radius: 0; box-shadow: none; padding-left: 0; padding-right: 0; border-top: 1px solid var(--rule); }
+@media (max-width: 780px) {
+  .record { padding: 24px 16px 48px; }
+  .rec-figs > div + div { border-left: 0; padding-left: 0; }
+}
+
+/* company logos, as on exchange apps: every logo is a circle of one size per place. A logo that comes as a
+   solid square fills the circle; one with a see-through background sits smaller on white (in both themes,
+   so dark marks stay visible). Until or unless a logo loads, a quiet grey circle shows the ticker's letters. */
+.logo { border-radius: 50%; background: var(--sunk); color: var(--ink-2); font-weight: 650; font-stretch: 100%; letter-spacing: 0; }
+.logo::after { box-shadow: inset 0 0 0 1px var(--logo-ring); }
+.logo.clear { background: #fff; }
+.logo.clear img { inset: 19%; width: 62%; height: 62%; }
+.logo.full img { transform: scale(1.02); }
+.logo.big { width: 56px; height: 56px; font-size: 18px; }
+.logo.md { width: 32px; height: 32px; font-size: 11.5px; }
+.logo.sm { width: 22px; height: 22px; font-size: 9px; }
+:root { --logo-ring: rgba(23, 32, 44, 0.08); }
+:root[data-theme="dark"] { --logo-ring: rgba(255, 255, 255, 0.10); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --logo-ring: rgba(255, 255, 255, 0.10); } }
+
+/* the LatticeIQ mark: the past as a price line running into the likely range ahead, white on cobalt;
+   the name in one weight, set wide like the big numbers */
+.brand { font-weight: 700; font-stretch: 125%; font-size: 18px; letter-spacing: -0.005em; gap: 10px; }
+.brand .mark { width: 30px; height: 30px; margin: 0; border-radius: 7px; }

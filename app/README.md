@@ -8,6 +8,15 @@ python -m scripts.run_dashboard --no-update   # open with the data on disk (no i
 python -m scripts.run_dashboard --refresh     # rebuild the page data even if nothing changed
 ```
 
+## Look and layout (redesigned 2 Dec 2026)
+
+One idea runs through every page: **the past is ink, the future is cobalt.** Prices that already happened are drawn in neutral ink; the cone, the ranges, the score and every date ahead are one cobalt colour. Green and red only say how much something changed. Big numbers are set in Archivo at its widest (125%), like a ticker board; text stays at normal width.
+
+- **Stock page:** name and price, then a large chart with the range cone, then *Looking ahead* with the look-ahead buttons (5 / 20 / 60 days) and two figures: the likely price range by the end date and the score out of 10, with what moved the score. Facts follow (sector, earnings, typical day, past moves), and the details fold away: how sure the range is (50 / 80 / 90%), how the score did in tests, the day itself, earnings, company filings, then what Wall Street analysts expect.
+- **Overview:** the S&P 500's move in one large number and how many stocks rose and fell, then the model's view (most likely to beat and to lag the market), how far prices may move, the earnings in the next two weeks (only days with reports), the biggest moves and filings worth reading.
+- **Track record:** the share of "4 times in 5" ranges that held the price, large, for 2012–2024, the unseen 2025–26 test and the live record, with the look-ahead buttons; the tables follow.
+- The market tape shows only on the Overview; the look-ahead buttons sit next to what they change.
+
 ## Keeping it current
 
 Start the dashboard once a day and it is current. Each start:
@@ -101,19 +110,19 @@ Each stock page has a card in the style of the price-target pages on the big fin
 
 ## The LatticeIQ logo
 
-The mark is three candlesticks (the past: hollow = closed up, filled = closed down) running into the forecast cone (the likely range ahead, widening with the square root of time in the chart's three band strengths). It is the picture the dashboard draws for every stock, reduced to a few shapes. The wordmark is Archivo: "Lattice" wide and heavy, "IQ" narrow and light.
+Redrawn on 2 Dec 2026 to match the redesign: a bold app-style icon that stays clear at 16 px. The mark is the dashboard's own picture in two shapes: a short price line (the past) running into the likely range ahead (the cone, in two strengths), white on a cobalt tile. Cobalt is the colour of everything forward-looking on the site. The name is Archivo at its widest and in one weight, like the big numbers.
 
 | File | Use |
 |---|---|
-| `app/favicon.svg` | Browser-tab icon (two candles on a blue tile, readable at 16 px) |
+| `app/favicon.svg` | Browser-tab icon |
 | `docs/assets/logo.svg`, `logo_dark.svg` | Mark and name, for light and dark backgrounds (slides, report, README); the letters are outlines, so no font is needed |
-| `docs/assets/logo_mark.svg`, `logo_mark_dark.svg` | The mark alone |
+| `docs/assets/logo_mark.svg`, `logo_mark_dark.svg` | The mark alone (the same on both backgrounds) |
 
-In the page header the mark is drawn inline in the page's own colours, so it follows the light and dark themes.
+In the page header the mark is drawn inline and the name is set in the page's own font.
 
 ## Company logos
 
-Logos load in your browser from an outside service. Every logo is shown as the same rounded square: a logo that comes as a solid square fills it edge to edge, a logo with a see-through background sits on a light tile, and a stock without a logo shows its first letters on a tint.
+Logos load in your browser from an outside service. Every logo is shown as a circle: a logo that comes as a solid square fills it, a logo with a see-through background sits smaller on white, and a stock without a logo shows its letters on a grey circle.
 
 | Setting in `config.js` | Result |
 |---|---|
@@ -121,9 +130,12 @@ Logos load in your browser from an outside service. Every logo is shown as the s
 | `logoDevToken: "pk_..."` | All stocks, from [logo.dev](https://www.logo.dev) (free publishable key), at double resolution with see-through backgrounds and separate light and dark versions. The footer shows "Logos provided by Logo.dev" |
 | `useTickerLogos: false` and no key | Letter tiles only; nothing is requested from outside |
 
-The logos are not downloaded into the project or changed: the tickerlogos terms do not allow bulk download or editing, and logos are trademarks of their owners. Some companies' logos have a white background of their own; in dark mode those show as a white square. Check both services' terms again before a commercial launch.
+The logos are not downloaded into the project or changed: the tickerlogos terms do not allow bulk download or editing, and logos are trademarks of their owners. Some companies' logos have a white background of their own; in dark mode those show as a white circle. Check both services' terms again before a commercial launch.
 
 **Company names** come from the SEC's list and are tidied for display ("Church & Dwight Co Inc /De/" becomes "Church & Dwight"); see `tidy_name` in `scripts/export_dashboard.py`.
+
+
+**Shape (2 Dec 2026).** As on exchange apps, every logo is a circle, one size per place (56 px on a stock's page, 36 px in lists, 22 px in the earnings calendar). A logo that comes as a solid square fills the circle; one with a see-through background sits smaller on white in both themes so dark marks stay visible; a stock without a logo shows its ticker letters on a quiet grey circle.
 
 ## Not built yet
 

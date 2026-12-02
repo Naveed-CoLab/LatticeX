@@ -300,16 +300,12 @@
   // colours and which series shows: a line with a soft fill (green if the period is up, red if down), or candles
   function styleSeries() {
     const s = state.stock, k = chartColors(), line = state.ctype !== "candles", clear = "rgba(0,0,0,0)";
-    let c = k.up;
-    if (s) {
-      const show = Math.min(s.candles.length, PERIOD[state.period]), q = quote(s.t);
-      c = (q ? q.last : s.price) >= s.candles[s.candles.length - show][4] ? k.up : k.down;
-    }
+    const c = k.ink;                                         // the past is drawn in ink; only the range ahead has colour
     const st = state.today.state;
     if (s) renderPeriod(k);
     volume.applyOptions({ visible: state.vol });
     area.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: state.vol ? 0.2 : 0.06 } });
-    area.applyOptions({ priceLineVisible: line, priceLineColor: c, lineColor: line ? c : clear, topColor: line ? c + "33" : clear, bottomColor: line ? c + "00" : clear,
+    area.applyOptions({ priceLineVisible: line, priceLineColor: c, lineColor: line ? c : clear, topColor: line ? css("--past-fill") : clear, bottomColor: line ? css("--past-fill-0") : clear,
       crosshairMarkerVisible: line, crosshairMarkerBackgroundColor: c, crosshairMarkerBorderColor: k.sheet, lastValueVisible: line,
       lastPriceAnimation: line && st && st.open && !reduceMotion ? LWC.LastPriceAnimationMode.Continuous : LWC.LastPriceAnimationMode.Disabled });
     candles.applyOptions({ visible: !line, lastValueVisible: !line, priceLineVisible: !line, priceLineStyle: LWC.LineStyle.Dotted, priceLineWidth: 1, upColor: k.up, downColor: k.down, wickUpColor: k.up, wickDownColor: k.down });
@@ -580,6 +576,9 @@
         ? `IEX real-time${q.time ? ", " + new Date(q.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) : ""}`
         : "Yahoo, may be delayed up to 15 minutes")
       : st ? (st.open ? "Market open: today's price is loading" : `Market closed, opens ${whenLocal(st.next_open)}`) : "";
+    $("fig-range").innerHTML = `<p class="fig-k">Likely price by ${day(r.end, true)}</p>
+      <p class="fig-v"><span>${money(b[0])}</span><i>to</i><span>${money(b[1])}</span></p>
+      <p class="fig-s">${r.earn ? '<i class="e" title="Earnings report in this window"></i>' : ""}${span(b, r.anchor)} · right 4 times in 5</p>${proof(h)}`;
     $("fc").innerHTML = Object.keys(s.ranges).map((hh) => { const x = rangeNow(s, hh), v = x.bands["80"];
       return `<button type="button" data-fc="${hh}" aria-pressed="${hh === h}"><span class="when"><b>${day(x.end, true)}</b><span>${x.live ? `${x.steps + 1} trading days left` : `in ${hh} trading days`}</span></span>
         <span class="rng"><span>${money(v[0])}</span><i>to</i><span>${money(v[1])}</span></span>
@@ -662,36 +661,41 @@
   function drv(list) {                                     // what pushed this rank up or down (src/models/drivers.py)
     if (!list || !list.length) return "";
     const m = Math.max(...list.map((d) => Math.abs(d[1])), 0.5);
-    return `<div class="drivers"><h4>What moved this rank</h4><ul>${list.map(([name, v]) => `<li>
+    return `<div class="drivers"><h4>What moved the score</h4><ul>${list.map(([name, v]) => `<li>
       <span class="dn">${esc(name)}</span><span class="db"><i class="${v >= 0 ? "up" : "down"}" style="width:${(Math.abs(v) / m * 100).toFixed(0)}%"></i></span>
       <span class="dv ${v >= 0 ? "up" : "down"}">${v >= 0 ? "pushed up" : "pushed down"}</span></li>`).join("")}</ul>
       <p class="fine">Each line: how the score changes if that part of the stock's data were average. It explains the model, not whether it will be right.</p></div>`;
   }
   function renderRank() {
-    const s = state.stock, R = s.rank, M = state.track.model, h = state.h, box = $("rankbox");
+    const s = state.stock, R = s.rank, M = state.track.model, h = state.h, box = $("rankbox"), fig = $("fig-score");
     if (!R || !M) {
-      box.innerHTML = `<p class="fine">The ranking model is not saved for daily use yet. Train it once with <b>python -m scripts.kaggle_cloud final-model</b>; after that every stock is ranked here after each close.</p>`;
+      fig.innerHTML = `<p class="fig-k">Score against the market</p><p class="fig-v none">Not ranked yet</p>`;
+      box.innerHTML = `<p class="fine">The ranking model is not saved for daily use yet. Train it once with <b>python -m scripts.kaggle_cloud final-model</b>.</p>`;
+      $("scorebox").hidden = true;
       return;
     }
     const x = R[h], K = (state.track.ranking || {})[h], sc = scoreOf(x.pct);
-    const group = x.pct >= 0.8 ? "top fifth" : x.pct <= 0.2 ? "bottom fifth" : "middle";
+    const words = x.pct > 0.8 ? "among the stocks most likely to beat the market" : x.pct > 0.6 ? "a little better than most"
+      : x.pct > 0.4 ? "in the middle of the pack" : x.pct > 0.2 ? "a little weaker than most" : "among the stocks most likely to lag the market";
     const S = K && K.scores, mine = S && S.find((r) => r.score === sc);
     const W = s.warn || {}, LC = W.low_confidence, dim = !!(LC || W.pinned);
-    const note = W.pinned ? `Take this rank lightly: the price is pinned, probably by a pending deal, so it will follow the deal, not the market.`
-      : LC ? `Low confidence: ${LC.why.join(" and ")}. In tests, ranks of stocks with short histories were much less reliable.` : "";
-    box.innerHTML = `<div class="rk-list${dim ? " dim" : ""}">` + Object.keys(R).map((hh) => `<button type="button" class="rk" data-fc="${hh}" aria-pressed="${hh === h}">
-        <span>${hh} days</span><span class="line"><b style="left:${(R[hh].pct * 100).toFixed(1)}%"></b></span><span class="rk-pos"><b class="sc">${scoreOf(R[hh].pct)}</b><small>/10</small> · ${ordinal(R[hh].pos)}</span></button>`).join("") +
-      `<div class="rk-ends"><span>ranked lowest</span><span>ranked highest</span></div></div>
-      <div class="rk-say">${note ? `<p class="rk-note">${esc(note)}</p>` : ""}<p>For the next ${h} trading days the model gives ${s.t} <strong>score ${sc} of 10</strong> (${ordinal(x.pos)} of ${M.n}, ${group}).` +
-      (mine ? ` In ${K.score_years[0]}–${K.score_years[1]} tests, score-${sc} stocks beat the S&P 500 <strong>${pct(mine.beat)}</strong> of the time.` : "") + `</p>` +
-      (S ? `<div class="scorebars" role="img" aria-label="Share of stocks with each score that beat the S&P 500 in tests">${S.map((r) => {
+    const note = W.pinned ? `Take this score lightly: the price is pinned, probably by a pending deal, so it will follow the deal, not the market.`
+      : LC ? `Low confidence: ${LC.why.join(" and ")}. Scores of stocks with short histories were much less reliable in tests.` : "";
+    fig.innerHTML = `<p class="fig-k">Score against the market</p>
+      <p class="fig-v${dim ? " dim" : ""}"><b class="sc">${sc}</b><small>/10</small></p>
+      <p class="fig-s">${cap(words)} · ${ordinal(x.pos)} of ${M.n}</p>
+      <span class="dial" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 === sc ? "on" : i + 1 < sc ? "past" : ""}"></i>`).join("")}</span>`;
+    box.innerHTML = (note ? `<p class="rk-note">${esc(note)}</p>` : "") + drv(s.drivers && s.drivers[h]) +
+      `<p class="fine">${mine ? `In ${K.score_years[0]}–${K.score_years[1]} tests, stocks scored ${sc} beat the S&P 500 over ${h} days ${pct(mine.beat)} of the time. ` : ""}` +
+      `A score is an order of all ${M.n} stocks against the market, not a price, and an edge across many stocks, not a sure call on one.</p>`;
+    $("scorebox").hidden = !S;
+    if (S) $("scoredetail").innerHTML = `<div class="scorebars" role="img" aria-label="Share of stocks with each score that beat the S&P 500 in tests">${S.map((r) => {
           const hgt = Math.max(4, Math.min(100, (r.beat - 0.45) / 0.07 * 100));
           return `<span class="${r.score === sc ? "on" : ""}" title="Score ${r.score}: beat the S&P 500 ${pct(r.beat)} of the time"><i style="height:${hgt.toFixed(0)}%"></i><em>${r.score}</em></span>`; }).join("")}
           <b class="even" style="bottom:calc(16px + (100% - 16px) * ${((0.5 - 0.45) / 0.07).toFixed(3)})" title="50%: a coin flip"></b></div>
-        <p class="fine">Share that beat the S&P 500 over ${h} days, by score; the line is 50%. Higher scores did a little better, ${pct(S[0].beat)} for score 1 against ${pct(S[S.length - 1].beat)} for score 10: an edge across many stocks, not a sure call on one. The bottom fifth beat it ${pct(K.bottom20_beat)} of the time and the top fifth ${pct(K.top20_beat)}: the ranking is better at flagging likely laggards than at picking winners.</p>` : "") + `</div>
-      ${drv(s.drivers && s.drivers[h])}
-      <p class="fine">A rank is the model's order of all stocks against the market, not a price. Model trained on data to ${day(M.trained_through)} ${M.trained_through.slice(0, 4)}; ranked after the close of ${day(s.asof, true)}. How the ranking did in 13 years of tests: <button type="button" class="link" data-view="record">Track record</button>.</p>`;
+        <p class="fine">Share of stocks that beat the S&P 500 over ${h} days, by score; the line is 50%. From ${pct(S[0].beat)} for score 1 to ${pct(S[S.length - 1].beat)} for score 10. The bottom fifth beat it ${pct(K.bottom20_beat)} of the time and the top fifth ${pct(K.top20_beat)}: the ranking is better at flagging likely laggards than at picking winners. Model trained on data to ${day(M.trained_through)} ${M.trained_through.slice(0, 4)}. <button type="button" class="link" data-view="record">Full track record</button></p>`;
   }
+
   function renderStock(animate, data) {
     const s = state.stock, h = state.h, r = s.ranges[h], st = s.stats;
     const inWin = r.earn && !!s.earnings.next && s.earnings.next <= s.future[Math.min(s.future.length - 1, Number(h) + 2)];
@@ -732,6 +736,7 @@
 
     renderRank();
     const e = s.earnings;
+    $("sched-hint").textContent = e.next ? `Next report around ${day(e.next)}` : "No earnings history found";
     $("sched").innerHTML = e.next
       ? (e.reported ? `<p class="when">Reported earnings on ${day(e.reported, true)}</p>` : "") +
         `<p class="when"><i class="e"></i>${e.reported ? "Next earnings" : "Earnings"} report around ${day(e.next, true)}</p>
@@ -862,44 +867,59 @@
         : kind === "w" ? `<span class="bar"><i class="w" style="width:${Math.min(100, s.w[h] / max * 100).toFixed(1)}%"></i></span><span class="val">±${pct(s.w[h])}</span>`
         : `<span class="bar"><i class="${C(s) >= 0 ? "up" : "down"}" style="width:${(Math.abs(C(s)) / maxMove * 100).toFixed(1)}%"></i></span>${pill(C(s))}`}</button>`;
     const ranked = S.filter((s) => s.rk).sort((a, b) => b.rk[h] - a.rk[h]);
+    const mvR = (s) => `<button type="button" class="mv${s.lc || s.pin ? " dim" : ""}" data-t="${s.t}"${s.lc || s.pin ? ` title="${s.pin ? "Price pinned, probably by a pending deal" : "Low confidence: ranked on too little data"}"` : ""}>${logoTag(s.t)}
+      <span><span class="t">${s.t}</span><span class="n">${s.name === s.t ? "" : esc(s.name)}</span></span>${sv(s)}</button>`;
     const flags = S.filter((s) => s.flag).sort((a, b) => b.flag.date.localeCompare(a.flag.date)).slice(0, 8);
+    const spy = (ix.market || []).find((m) => m.t === "SPY"), sq = quote("SPY"), spyChg = sq ? sq.last / sq.prev - 1 : spy ? spy.chg : null;
+    const hz = `<span class="seg hz" role="group" aria-label="Look ahead">${["5", "20", "60"].map((x) => `<button type="button" data-h="${x}" aria-pressed="${x === h}">${x} days</button>`).join("")}</span>`;
+    const sv = (s) => { const sc = scoreOf(s.rk[h]); return `<span class="bar f"><i style="width:${(sc * 10)}%"></i></span><span class="val sc">${sc}<small>/10</small></span>`; };
+    const calDays = days.filter((d) => byDay[d].length);
     $("overview").innerHTML = `<div>
-      <h1>${liveN ? `Markets today, ${day(liveDay, true)}` : `Markets on ${day(ix.asof, true)}`}</h1>
-      <p class="lede">${liveN ? `So far today ${up} of ${S.length} stocks in the S&amp;P 500 are up and ${dn} are down.` : `${up} of ${S.length} stocks in the S&amp;P 500 rose and ${dn} fell.`} ${nEarn ? `${nEarn} earnings report${nEarn === 1 ? " is" : "s are"} expected in the next two weeks; those are the days prices move most.` : "No earnings reports are expected in the next two weeks."}</p>
-      ${marketLine() ? `<p class="status"><i class="dot${state.today.state && state.today.state.open ? " on" : ""}"></i>${marketLine()}</p>` : ""}
-      <div class="breadth" role="img" aria-label="${up} stocks up, ${flat} unchanged, ${dn} down"><i class="u" style="flex:${up}"></i>${flat ? `<i class="f" style="flex:${flat}"></i>` : ""}<i class="d" style="flex:${dn}"></i></div>
-      <div class="breadth-key"><span><b>${up}</b> up</span>${flat ? `<span><b>${flat}</b> unchanged</span>` : ""}<span><b>${dn}</b> down</span></div>
+      <section class="hero">
+        <p class="hero-k">${spy ? `The S&amp;P 500 ${liveN ? "so far today" : `on ${day(ix.asof, true)}`}` : (liveN ? `Markets today, ${day(liveDay, true)}` : `Markets on ${day(ix.asof, true)}`)}</p>
+        ${spyChg !== null ? `<p class="hero-v ${spyChg >= 0 ? "up" : "down"}">${signed(spyChg, 2)}</p>` : ""}
+        <p class="lede">${liveN ? `${up} of ${S.length} stocks are up so far and ${dn} are down.` : `${up} of ${S.length} stocks rose and ${dn} fell.`}${nEarn ? ` ${nEarn} companies report earnings in the next two weeks.` : ""}</p>
+        <div class="breadth" role="img" aria-label="${up} stocks up, ${flat} unchanged, ${dn} down"><i class="u" style="flex:${up}"></i>${flat ? `<i class="f" style="flex:${flat}"></i>` : ""}<i class="d" style="flex:${dn}"></i></div>
+        ${marketLine() ? `<p class="status"><i class="dot${state.today.state && state.today.state.open ? " on" : ""}"></i>${marketLine()}</p>` : ""}
+      </section>
 
-      <h2>Earnings calendar</h2>
-      <p>Expected dates, estimated from each company's date last year. A stock's range is widened when its report falls inside the window.${done || due ? ` ${[done ? `${done} ${done === 1 ? "company" : "companies"} reported in the last few days` : "", due ? `${due} ${due === 1 ? "was" : "were"} due and ${due === 1 ? "has" : "have"} not filed yet` : ""].filter(Boolean).join("; ")}.` : ""}</p>
-      <div class="cal">${days.map((d, i) => { const L = byDay[d].sort((a, b) => a.t.localeCompare(b.t)); const wk = i > 0 && date(d).getDay() === 1;
-        return `<div class="dayc${wk ? " week" : ""}"><div class="dh"><b>${day(d, true)}</b><span>${L.length ? L.length + (L.length === 1 ? " report" : " reports") : "none"}</span></div>
-          ${L.slice(0, 6).map((s) => `<button type="button" class="tick" data-t="${s.t}">${logoTag(s.t, "sm")}${s.t}</button>`).join("")}
-          ${L.length > 6 ? `<button type="button" class="more" data-more="${d}">${L.length - 6} more</button>` : ""}${L.length ? "" : '<p class="nil">No reports expected</p>'}</div>`; }).join("")}</div>
+      ${ranked.length ? `<section class="ov">
+        <div class="ov-top"><h2>The model's view, next ${h} trading days</h2>${hz}</div>
+        <p>Every stock scored 1 to 10 against the market after the last close. In 13 years of tests the stocks scored lowest were the clearer signal: they beat the S&amp;P 500 only ${(state.track.ranking || {})[h] ? pct(state.track.ranking[h].bottom20_beat) : "about 48%"} of the time.</p>
+        <div class="pair"><div class="board"><h3>Most likely to beat the market</h3>${ranked.slice(0, 6).map((s) => mvR(s)).join("")}</div>
+          <div class="board"><h3>Most likely to lag the market</h3>${ranked.slice(-6).reverse().map((s) => mvR(s)).join("")}</div></div>
+        ${ranked.slice(0, 6).concat(ranked.slice(-6)).some((s) => s.lc || s.pin) ? `<p class="fine">* Take these scores lightly: the stock was ranked on too little data, or its price is pinned by a pending deal. The stock's page says which.</p>` : ""}
+      </section>` : ""}
 
-      <h2>${liveN ? "Biggest moves today" : `Biggest moves on ${day(ix.asof)}`}</h2>
-      <p>${liveN ? `Price change so far today, against the close of ${day(ix.asof, true)}.` : "Price change over the last trading day."}</p>
-      <div class="pair"><div class="board"><h3>Rose most</h3>${sorted.slice(0, 6).map((s) => mv(s)).join("")}</div>
-        <div class="board"><h3>Fell most</h3>${sorted.slice(-6).reverse().map((s) => mv(s)).join("")}</div></div>
+      <section class="ov">
+        <h2>How far prices may move, next ${h} trading days</h2>
+        <p>The likely range, right 4 times in 5. Calm stocks first, then the wildest.</p>
+        <div class="pair"><div class="board"><h3>Calmest</h3>${byW.slice(0, 6).map((s) => mv(s, "w")).join("")}</div>
+          <div class="board"><h3>Wildest</h3>${byW.slice(-6).reverse().map((s) => mv(s, "w")).join("")}</div></div>
+      </section>
 
-      <h2>Calmest and wildest, next ${h} trading days</h2>
-      <p>How far each price may move, 4 times in 5. Change the look-ahead at the top to see other windows.</p>
-      <div class="pair"><div class="board"><h3>Narrowest ranges</h3>${byW.slice(0, 6).map((s) => mv(s, "w")).join("")}</div>
-        <div class="board"><h3>Widest ranges</h3>${byW.slice(-6).reverse().map((s) => mv(s, "w")).join("")}</div></div>
+      <section class="ov">
+        <h2>Earnings in the next two weeks</h2>
+        <p>Dates estimated from each company's report last year. A stock's range is wider when its report falls inside the window.${done || due ? ` ${[done ? `${done} reported in the last few days` : "", due ? `${due} ${due === 1 ? "was" : "were"} due and ${due === 1 ? "has" : "have"} not filed yet` : ""].filter(Boolean).join("; ")}.` : ""}</p>
+        ${calDays.length ? `<div class="cal2">${calDays.map((d) => { const L = byDay[d].sort((a, b) => a.t.localeCompare(b.t));
+          return `<div class="crow"><span class="cd"><b>${day(d, true)}</b><small>${L.length} ${L.length === 1 ? "report" : "reports"}</small></span><span class="ct">${L.slice(0, 10).map((s) => `<button type="button" class="tick" data-t="${s.t}">${logoTag(s.t, "sm")}${s.t}</button>`).join("")}${L.length > 10 ? `<button type="button" class="more" data-more="${d}">${L.length - 10} more</button>` : ""}</span></div>`; }).join("")}</div>`
+          : `<p class="nil">No earnings reports are expected in the next two weeks.</p>`}
+      </section>
 
-      ${ranked.length ? `<h2>The model's ranking, next ${h} trading days</h2>
-      <p>Every stock ordered against the market by the trained model after the last close.${(state.track.ranking || {})[h] ? ` In 13 years of tests the lowest fifth beat the S&amp;P 500 ${pct(state.track.ranking[h].bottom20_beat)} of the time and the highest fifth ${pct(state.track.ranking[h].top20_beat)}.` : ""}</p>
-      <div class="pair"><div class="board"><h3>Ranked highest</h3>${ranked.slice(0, 6).map((s) => mv(s, "r")).join("")}</div>
-        <div class="board"><h3>Ranked lowest</h3>${ranked.slice(-6).reverse().map((s) => mv(s, "r")).join("")}</div></div>
-      ${ranked.slice(0, 6).concat(ranked.slice(-6)).some((s) => s.lc || s.pin) ? `<p class="fine">* Take these ranks lightly: the stock was ranked on too little data, or its price is pinned by a pending deal. The stock's page says which.</p>` : ""}` : ""}
+      <section class="ov">
+        <h2>${liveN ? "Biggest moves today" : `Biggest moves on ${day(ix.asof)}`}</h2>
+        <p>${liveN ? `Change so far today, against the close of ${day(ix.asof, true)}.` : "Change over the last trading day."}</p>
+        <div class="pair"><div class="board"><h3>Rose most</h3>${sorted.slice(0, 6).map((s) => mv(s)).join("")}</div>
+          <div class="board"><h3>Fell most</h3>${sorted.slice(-6).reverse().map((s) => mv(s)).join("")}</div></div>
+      </section>
 
-      ${flags.length ? `<h2>Filings worth reading</h2>
+      ${flags.length ? `<section class="ov"><h2>Filings worth reading</h2>
       <p>Reports to the SEC in the last six weeks that often move a price: restructuring, write-downs, ended agreements, auditor changes, listing notices.</p>
-      <div class="board"><ul class="flags">${flags.map((s) => `<li>${logoTag(s.t, "sm")}<button type="button" class="link" data-t="${s.t}"><b>${s.t}</b></button><time datetime="${s.flag.date}">${day(s.flag.date)}</time><span>${esc(cap(s.flag.what))}</span></li>`).join("")}</ul></div>` : ""}
+      <div class="board"><ul class="flags">${flags.map((s) => `<li>${logoTag(s.t, "sm")}<button type="button" class="link" data-t="${s.t}"><b>${s.t}</b></button><time datetime="${s.flag.date}">${day(s.flag.date)}</time><span>${esc(cap(s.flag.what))}</span></li>`).join("")}</ul></div></section>` : ""}
     </div>`;
     paintLogos($("overview"));
     $("overview").querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {
-      const L = byDay[b.dataset.more].slice(6);
+      const L = byDay[b.dataset.more].slice(10);
       b.insertAdjacentHTML("beforebegin", L.map((s) => `<button type="button" class="tick" data-t="${s.t}">${logoTag(s.t, "sm")}${s.t}</button>`).join(""));
       paintLogos(b.parentElement); b.remove();
     }));
@@ -957,8 +977,16 @@
         <td>${pct(HO[hh].day_high)} · ${pct(HO[hh].day_low)}<small>aimed for 90%</small></td></tr>`).join("")}
       </tbody></table></div>` : "";
     $("record").innerHTML = `<div>
-      <h1>How often were the ranges right?</h1>
-      <p class="lede">Every range on this site was replayed on 2012 to 2024: each year was forecast using only what was known before it, then compared with what the price actually did.</p>
+      <section class="hero rec">
+        <div class="ov-top"><p class="hero-k">How often the “4 times in 5” range held the price, ${h} trading days ahead</p>
+          <span class="seg hz" role="group" aria-label="Look ahead">${["5", "20", "60"].map((x) => `<button type="button" data-h="${x}" aria-pressed="${x === h}">${x} days</button>`).join("")}</span></div>
+        <div class="rec-figs">
+          <div><p class="rec-v">${pct(R[h].levels["80"].hit_rate)}</p><p class="fig-s">2012–2024: every year forecast using only what was known before it</p></div>
+          ${HO && HO[h] ? `<div><p class="rec-v">${pct(HO[h].held["80"])}</p><p class="fig-s">2025–26: data never used to build the ranges, scored once</p></div>` : ""}
+          ${LG[h] ? `<div><p class="rec-v">${pct(LG[h].held["80"])}</p><p class="fig-s">Live since ${day(LV.since_ranges)}: ${LG[h].days} day${LG[h].days === 1 ? "" : "s"} so far</p></div>` : ""}
+        </div>
+        <p class="lede">The aim is 80%. Close to it means the ranges are honest: as wide as the risk, no wider.</p>
+      </section>
       ${livePart}
       <h2>Said and done</h2>
       <p>If a range says “4 times in 5”, the price should land inside it about 80% of the time. This is what happened.</p>
@@ -1077,6 +1105,7 @@
   function route() { history.replaceState(null, "", state.view === "stocks" && state.sel ? `#${state.sel}/${state.h}` : `#${state.view}`); }
   function setView(v) {
     state.view = v;
+    document.body.dataset.page = v;                       // not data-view: that marks the buttons that switch pages
     for (const id of ["overview", "stocks", "record"]) $(id).hidden = id !== v;
     document.querySelectorAll(".views [data-view]").forEach((b) => b.toggleAttribute("aria-current", false));
     document.querySelector(`.views [data-view="${v}"]`).setAttribute("aria-current", "page");
@@ -1157,6 +1186,8 @@
         if (state.stock) { renderPeriod(chartColors()); renderLegend(); }
         return;
       }
+      const hb = e.target.closest("#overview [data-h], #record [data-h]");   // look-ahead buttons drawn with the page
+      if (hb) { setH(hb.dataset.h); return; }
       const f = e.target.closest("[data-fc]");
       if (f) { setH(f.dataset.fc); return; }
       const v = e.target.closest("[data-view]");

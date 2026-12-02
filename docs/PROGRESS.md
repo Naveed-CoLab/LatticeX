@@ -86,6 +86,9 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 
 ## Work log (newest first)
 
+### 2 Dec 2026 — Website redesigned for everyday investors
+- One idea on every page: the past in ink, the future in cobalt; big numbers in Archivo at full width. Stock page: price and a large chart first, then *Looking ahead* (likely range and score out of 10, side by side, with the look-ahead buttons beside them); explanations fold away. Overview opens with the S&P 500's move in one number and the model's view. Track record opens with the share of ranges that held. Right-hand panel removed; market tape only on the Overview. Checked at 1440 px and 390 px, light and dark, with real data from 17 Nov.
+
 ### 2 Dec 2026 — Colab results: long-term inputs help everywhere but not enough by the rule; insiders, 8-K and short windows out
 - 10 walk-forward runs on Colab (T4, 4 at a time, 33 minutes, about 1 compute unit). v1.0 reproduced exactly (0.0149 / 0.0197 / 0.0199).
 - **Long-term trend:** 5 d 0.0165 (t 1.12, 10 of 13 years), 20 d 0.0225 (1.31, 9 of 13), 60 d 0.0255 (1.50, 9 of 13). Higher everywhere, but the average paired t 1.31 is under the 2 fixed beforehand: **not adopted**, kept as the lead candidate.

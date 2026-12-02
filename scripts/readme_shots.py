@@ -9,7 +9,7 @@ Microsoft Edge or Chrome already on the computer; `python -m playwright install 
 is installed. With a login on the site, add --password.
 
 Writes, each as _light.png and _dark.png:
-  screen_stock      a stock page at 1440 x 900 (price, rank, likely ranges, chart)
+  screen_stock      a stock page at 1440 x 900 (price, chart with the range cone, likely range and score)
   screen_overview   the Overview page at 1440 x 900
   screen_record     the Track record page at 1440 x 900
   screen_phone      the stock page on a phone (390 x 844)
@@ -20,10 +20,10 @@ import sys
 from src.config import ROOT
 
 SHOTS = [  # name, address after #, viewport, pixel ratio, what must be on screen before the picture
-    ("screen_stock", "{t}/20", (1440, 900), 1, "#fc .fcard, #fc > *"),
+    ("screen_stock", "{t}/20", (1440, 900), 1, "#fig-range .fig-v"),
     ("screen_overview", "overview", (1440, 900), 1, "#overview > *"),
     ("screen_record", "record", (1440, 900), 1, "main:not([hidden]) table"),
-    ("screen_phone", "{t}/20", (390, 844), 2, "#fc .fcard, #fc > *"),
+    ("screen_phone", "{t}/20", (390, 844), 2, "#fig-range .fig-v"),
 ]
 
 LOADED = "() => !document.querySelector('.skel, .stage-skel, .side-skel')"
