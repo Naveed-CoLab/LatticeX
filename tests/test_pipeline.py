@@ -1257,6 +1257,14 @@ def test_drivers_name_the_family_that_moved_the_score():
     hi = int(np.argmax(X[:, 2]))
     assert dr.top(names, C[hi])[0][0] == "Valuation" and dr.top(names, C[hi])[0][1] > 0
     assert dr.label("sr_f_roe") == "return on equity within its sector"
+    # every input the models can use has a readable family, so the site never shows "Other"
+    from scripts.run_experiment import FUND_FEATURES, LONG_FEATURES, PRICE_FEATURES, SECTOR_FEATURES
+    from src.features.events import EVENT_FEATURES
+    from src.features.extra import EXTRA_FEATURES
+    from src.features.insiders import INSIDER_FEATURES
+    every = PRICE_FEATURES + FUND_FEATURES + SECTOR_FEATURES + list(LONG_FEATURES) + EXTRA_FEATURES + INSIDER_FEATURES + EVENT_FEATURES
+    assert [f for f in every if dr.family(f) == "Other"] == []
+    assert all(dr.label(f) != f for f in EXTRA_FEATURES)
 
 
 def test_breakdown_splits_by_size_and_compares_runs_date_by_date():
