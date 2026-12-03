@@ -67,9 +67,15 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
                 raw_prices: pd.DataFrame | None = None, fundamentals: pd.DataFrame | None = None,
                 use_long: bool = False, risk_target: bool = False, use_insiders: bool = False,
                 insider_trades: pd.DataFrame | None = None, use_events: bool = False,
-                events: pd.DataFrame | None = None, use_extra: bool = False) -> tuple[pd.DataFrame, list]:
+                events: pd.DataFrame | None = None, use_extra: bool = False,
+                long_prices: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list]:
     """raw_prices / fundamentals: tables to use instead of the files in data/clean. Daily scoring passes the
-    recent, extended tables here so that research and daily use build features with exactly the same code."""
+    recent, extended tables here so that research and daily use build features with exactly the same code.
+    long_prices: a longer price history (date, ticker, adj_close, volume) for the inputs that look back more
+    than a year (the six extra inputs and the 3- and 5-year trends); `prices` then only needs the last couple
+    of years. Every input is ranked across stocks on each date, so the result is the same as building the whole
+    panel on the long history, at a fraction of the memory (daily scoring on a small server)."""
+    long_prices = prices if long_prices is None else long_prices
     universe = load_universe() if source == "real" else None
     groups = asset_types(universe) if universe is not None else None
     feats = price_features(prices, s["benchmark"], s["features"]["cross_sectional_rank"], groups)
@@ -150,13 +156,15 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
         codes = industry_codes() if source == "real" else {}
         if source == "real" and not codes:
             print("note: no company industry codes (data/clean/companies.json): ind_mom stays empty")
-        ex = extra_features(prices, s["benchmark"], codes)
+        ex = extra_features(long_prices, s["benchmark"], codes)
+        ex = ex[ex["date"] >= panel["date"].min()]     # the years before the panel were only needed to compute them
         panel = panel.merge(ex, on=["date", "ticker"], how="left")
+        del ex
         for c in EXTRA_FEATURES:                       # ranked across stocks on each date, like every other input
             panel[c] = panel.groupby(["date", "asset"])[c].rank(pct=True) - 0.5
         feature_cols += EXTRA_FEATURES
     if use_long or risk_target:
-        px = prices[["date", "ticker", "adj_close"]].sort_values(["ticker", "date"])
+        px = long_prices[["date", "ticker", "adj_close"]].sort_values(["ticker", "date"])
         gp = px.groupby("ticker", sort=False)["adj_close"]
         extra = px[["date", "ticker"]].copy()
         if use_long:
@@ -166,7 +174,8 @@ def build_panel(prices: pd.DataFrame, s: dict, source: str, use_macro: bool,
         if risk_target:
             lr = np.log(px["adj_close"]).groupby(px["ticker"], sort=False).diff()
             extra["_vol60"] = lr.groupby(px["ticker"], sort=False).rolling(60, min_periods=40).std().reset_index(level=0, drop=True)
-        panel = panel.merge(extra, on=["date", "ticker"], how="left")
+        panel = panel.merge(extra[extra["date"] >= panel["date"].min()], on=["date", "ticker"], how="left")
+        del extra, px, gp
         if use_long:
             for name in LONG_FEATURES:                 # ranked across stocks on each date, like every other input
                 panel[name] = panel.groupby(["date", "asset"])[name].rank(pct=True) - 0.5

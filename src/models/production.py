@@ -184,12 +184,14 @@ def extended_prices(days: int | None = None) -> pd.DataFrame:
     from src.universe import load_universe
     s = load_settings()
     keep = set(load_universe()["ticker"]) | {s["benchmark"]}
-    fz = pd.read_parquet(path("clean") / "prices.parquet", columns=["date", "ticker", "close", "adj_close", "volume", "split_factor"])
-    fz = fz[fz["ticker"].isin(keep)]
+    f = path("clean") / "prices.parquet"
     lv = live.load()
-    end = max(fz["date"].max(), lv["date"].max()) if lv is not None and len(lv) else fz["date"].max()
+    fz_end = pd.read_parquet(f, columns=["date"])["date"].max()
+    end = max(fz_end, lv["date"].max()) if lv is not None and len(lv) else fz_end
     start = end - pd.to_timedelta(days or RECENT_DAYS, unit="D")
-    fz = fz[fz["date"] >= start]
+    # read only the rows needed (the whole file since 2000 takes about 500 MB in memory; a small server has 1 GB)
+    fz = pd.read_parquet(f, columns=["date", "ticker", "close", "adj_close", "volume", "split_factor"],
+                         filters=[("date", ">=", start), ("ticker", "in", sorted(keep))])
     if lv is not None:
         lv = lv[lv["ticker"].isin(keep) & (lv["date"] >= start)]
     return splice(fz, lv)
@@ -202,13 +204,21 @@ def _panel(meta: dict) -> tuple:
     from src.data.clean import align_to_calendar
     s = load_settings()
     long_term, extra = bool(meta.get("long_term")), bool(meta.get("extra"))
-    ext = extended_prices(LONG_DAYS if long_term or extra else None)        # 5-year trend and seasonality need years of prices
+    long_prices = None
+    if long_term or extra:
+        # the 5-year trend and seasonality need years of prices, but only for those few inputs: they are built from
+        # a slim long table, the panel itself from the same recent window as v1.0 (about a third of the memory)
+        lp = extended_prices(LONG_DAYS)
+        long_prices = align_to_calendar(lp[["date", "ticker", "adj_close", "volume"]], s["benchmark"])
+        del lp
+    ext = extended_prices()
     prices = align_to_calendar(ext[["date", "ticker", "adj_close", "volume"]], s["benchmark"])
     # every filing, not only recent ones: for some companies the features depend on old filings, and scoring
     # must see exactly what training saw (checked: with all filings the features match to the last digit)
     facts = pd.read_parquet(path("clean") / "fundamentals.parquet")
     panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term, use_extra=extra,
-                               raw_prices=ext[["date", "ticker", "close", "split_factor"]], fundamentals=facts)
+                               raw_prices=ext[["date", "ticker", "close", "split_factor"]], fundamentals=facts,
+                               long_prices=long_prices)
     if feats != meta["features"]:
         raise SystemExit("The saved model was trained on a different feature list than the code builds now. Train it again.")
     return ext, panel[panel["asset"] == "stock"], feats
@@ -258,6 +268,7 @@ def score(verbose: bool = True, file=None, write: bool = True) -> dict | None:
     thin = int((miss > 0.5).sum())
     px = ext[ext["date"] == asof].set_index("ticker")["close"]
     traded = ext[(ext["date"] <= asof) & ext["close"].notna()].groupby("ticker").size()      # days of prices (capped by RECENT_DAYS)
+    del ext, panel                                # free before the other models are ranked (small server)
     out = {"asof": f"{asof:%Y-%m-%d}", "n": int(len(today)), "scored": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"),
            "model": {k: meta[k] for k in ("name", "version", "trained_through", "created", "id") if k in meta},
            "horizons": {}, "stocks": {},
