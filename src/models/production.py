@@ -29,6 +29,7 @@ MODEL = ROOT / "models" / "latticeiq_v1.npz"
 RANK = ROOT / "data" / "live" / "rank.json"
 LOG = ROOT / "data" / "live" / "forecasts"
 VERSION = "1.0"
+COMPARE = ROOT / "models" / "compare"   # other models ranked every day and offered in the site's model menu
 LONG_DAYS = 2300             # calendar days of prices when the model uses the 3- and 5-year trend inputs
 RECENT_DAYS = 900            # calendar days of prices used for scoring (the longest feature looks back one year)
 
@@ -91,11 +92,12 @@ def load(file=None) -> tuple:
 
 # ---------- training (once) ----------
 def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str | None = None,
-          long_term: bool = False, file=None) -> dict:
+          long_term: bool = False, file=None, extra: bool = False) -> dict:
     """since: use prices from this date only (a quick trial on a small machine; the real model uses everything.
     The full run needs about 8 GB of memory, which is why it runs on Kaggle).
     long_term: the v1.1 candidate (adds the 3- and 5-year trend inputs). file: where to save (default: the model
-    in use, models/latticeiq_v1.npz; a candidate goes to models/candidates/ or a folder you name)."""
+    in use, models/latticeiq_v1.npz; a candidate goes to models/candidates/ or a folder you name).
+    extra: the six more price inputs (src/features/extra.py); with long_term this is v1.2."""
     from scripts.run_experiment import build_panel, fit_shrunk, load_prices
     from src.folds import eval_dates
     s = load_settings()
@@ -104,7 +106,7 @@ def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str |
     prices = load_prices("real", "none", 0, s["benchmark"], verbose)
     if since:
         prices = prices[prices["date"] >= pd.Timestamp(since)].reset_index(drop=True)
-    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term)
+    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term, use_extra=extra)
     panel = panel[panel["asset"] == "stock"].reset_index(drop=True)
     grid = set(eval_dates(panel["date"], train_step))
     if verbose:
@@ -123,7 +125,8 @@ def train(horizons=None, train_step: int = 1, verbose: bool = True, since: str |
             print(f"  {h:>2}-day model: {len(tr):,} rows to {tr['date'].max():%Y-%m-%d}, trust k {k:.2f}, "
                   f"rank skill on its latest years {model.val_ic:+.3f}, saved-copy check {check:.1e}  [{time.time() - t0:.0f}s]", flush=True)
         assert check < 1e-4, "the saved copy of the model does not reproduce the trained model"
-    meta = {"name": "LatticeIQ", "version": "1.1-long" if long_term else VERSION, "long_term": bool(long_term), "features": feats, "horizons": per_h, "train_step": train_step, "since": since,
+    version = "1.2" if long_term and extra else "1.1-long" if long_term else "1.1-extra" if extra else VERSION
+    meta = {"name": "LatticeIQ", "version": version, "long_term": bool(long_term), "extra": bool(extra), "features": feats, "horizons": per_h, "train_step": train_step, "since": since,
             "trained_through": f"{panel['date'].max():%Y-%m-%d}", "stocks": int(panel["ticker"].nunique()),
             "created": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"),
             "recipe": "3-seed MLP (64, 32), price + fundamentals + sector features, target = excess return vs SPY, winsorised"}
@@ -198,13 +201,13 @@ def _panel(meta: dict) -> tuple:
     from scripts.run_experiment import build_panel
     from src.data.clean import align_to_calendar
     s = load_settings()
-    long_term = bool(meta.get("long_term"))
-    ext = extended_prices(LONG_DAYS if long_term else None)                 # 5-year trend needs 6 years of prices
+    long_term, extra = bool(meta.get("long_term")), bool(meta.get("extra"))
+    ext = extended_prices(LONG_DAYS if long_term or extra else None)        # 5-year trend and seasonality need years of prices
     prices = align_to_calendar(ext[["date", "ticker", "adj_close", "volume"]], s["benchmark"])
     # every filing, not only recent ones: for some companies the features depend on old filings, and scoring
     # must see exactly what training saw (checked: with all filings the features match to the last digit)
     facts = pd.read_parquet(path("clean") / "fundamentals.parquet")
-    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term,
+    panel, feats = build_panel(prices, s, "real", False, use_fund=True, use_sectors=True, use_long=long_term, use_extra=extra,
                                raw_prices=ext[["date", "ticker", "close", "split_factor"]], fundamentals=facts)
     if feats != meta["features"]:
         raise SystemExit("The saved model was trained on a different feature list than the code builds now. Train it again.")
@@ -229,6 +232,11 @@ def rank_history(file=None, since: str = "2026-11-16") -> pd.DataFrame:
             out.append(pd.DataFrame({"date": d, "ticker": g["ticker"].values, "horizon": h, "score": raw,
                                      "pct": pd.Series(raw).rank(pct=True).values}))
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=["date", "ticker", "horizon", "score", "pct"])
+
+
+def label(meta: dict) -> str:
+    """The short name shown on the site and in the forecast log: v1.0, v1.2 ..."""
+    return "v" + str(meta.get("version", "1.0")).split("-")[0] if meta.get("version") in ("1.0", "1.2") else "v" + str(meta.get("version", "1.0"))
 
 
 def score(verbose: bool = True, file=None, write: bool = True) -> dict | None:
@@ -269,16 +277,30 @@ def score(verbose: bool = True, file=None, write: bool = True) -> dict | None:
         out["horizons"][str(h)] = {"k": k}
         for t, r, p, q in zip(today["ticker"], raw, pct, pos):
             out["stocks"].setdefault(t, {})[str(h)] = [int(q), round(float(p), 4), round(float(k * r), 5)]
-            rows.append((f"{asof:%Y-%m-%d}", t, h, float(r), float(p), int(q), len(today), float(k * r), float(px.get(t, np.nan))))
+            rows.append((f"{asof:%Y-%m-%d}", t, h, float(r), float(p), int(q), len(today), float(k * r), float(px.get(t, np.nan)), label(meta)))
+    out["label"] = label(meta)
     if not write:
         return out
-    RANK.parent.mkdir(parents=True, exist_ok=True)
-    RANK.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     LOG.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows, columns=["asof", "ticker", "horizon", "score", "pct", "pos", "n", "expected_excess", "close"]).to_csv(
-        LOG / f"{asof:%Y-%m-%d}.csv", index=False)
+    primary = file is None
+    pd.DataFrame(rows, columns=["asof", "ticker", "horizon", "score", "pct", "pos", "n", "expected_excess", "close", "model"]).to_csv(
+        LOG / (f"{asof:%Y-%m-%d}.csv" if primary else f"{asof:%Y-%m-%d}__{label(meta)}.csv"), index=False)
+    if primary:                                   # the models shown side by side on the site, each ranked every day
+        others = {}
+        for f in sorted(COMPARE.glob("*.npz")) if COMPARE.exists() else []:
+            try:
+                o = score(verbose=False, file=f, write=True)
+            except SystemExit as e:               # e.g. a model whose inputs the code no longer builds
+                print(f"Model {f.name} not ranked: {e}")
+                continue
+            if o and o["label"] != out["label"] and o["asof"] == out["asof"]:
+                others[o["label"]] = {k: o[k] for k in ("model", "horizons", "stocks", "drivers")}
+        out["others"] = others
+        RANK.parent.mkdir(parents=True, exist_ok=True)
+        RANK.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     if verbose:
         print(f"Model scores for the close of {asof:%a %d %b %Y}: {len(today)} stocks ranked for {', '.join(str(h) for h in nets)} days "
               f"(model trained on data to {meta['trained_through']})"
-              + (f"; {thin} stocks have more than half their inputs missing" if thin else "") + f"  [{time.time() - t0:.0f}s]")
+              + (f"; {thin} stocks have more than half their inputs missing" if thin else "")
+              + (f"; also ranked with {', '.join(out['others'])}" if out.get("others") else "") + f"  [{time.time() - t0:.0f}s]")
     return out

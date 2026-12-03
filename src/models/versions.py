@@ -103,6 +103,9 @@ def promote(candidate, force: bool = False, today: bool = False) -> bool:
     new = ARCHIVE / f"{model_id(meta)}.npz"
     if not new.exists():
         shutil.copy2(candidate, new)
+    if old is not None and old.get("version") != meta.get("version"):     # a new version: keep the old one ranked and selectable
+        prod.COMPARE.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(prod.MODEL, prod.COMPARE / f"{model_id(old)}.npz")
     shutil.copy2(candidate, prod.MODEL)
     _log({"action": "promote", "id": model_id(meta), "previous": model_id(old) if old else None, "forced": bool(force),
           "checks": [[n, bool(o), w] for n, o, w in res]})

@@ -86,6 +86,14 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 
 ## Work log (newest first)
 
+### 3 Dec 2026 — v1.2 on the site, labelled, with a model menu
+- Decision (project lead): show v1.2 now, labelled "stronger in the 2012–2024 tests, not yet confirmed on unseen data"; v1.0 keeps ranking every day alongside it. Recorded in `decisions.md` as a product decision against the research rule.
+- Built: `train_final --long-term --extra` trains v1.2; every model in `models/compare/` is ranked after each close too, and `promote` puts the old version there automatically. Each forecast row now says which model made it, so the live record is kept per model. A **Model** menu at the top of the site switches every page (scores, lists, drivers, test record, live record) between v1.0 and v1.2, remembered in the browser. `rank_scores --tag fund_sect_long_x12` builds v1.2's score table from its Colab runs. 64 tests pass.
+
+### 3 Dec 2026 — v1.2 results: the strongest candidate yet, just under the bar; tuning out
+- Colab, 9 runs, 40 minutes. **Long-term + six new inputs:** rank IC 0.0194 / 0.0274 / 0.0338 at 5 / 20 / 60 days (v1.0: 0.0149 / 0.0197 / 0.0199), better in 8 / 9 / 9 of 13 years; paired t 1.80 / 1.77 / 2.04, average **1.87, under the 2 fixed beforehand: not adopted**. The six inputs alone give most of it (20 d 0.0260).
+- **Tuning out** (no gain alone or on top). Next: live shadow run of the v1.2 candidate against v1.0, and the 1995–2011 test with longer data. Tables: `results.md` 5h.
+
 ### 3 Dec 2026 — v1.2 batch ready: six more price inputs and a fixed tuning grid
 - `--extra` (`src/features/extra.py`): closeness to the 52-week high, residual momentum, biggest one-day gain in a month, same-month seasonality, price impact, industry momentum (two-digit SEC code, peers only). Test: scrambling later prices changes nothing earlier; each input computes as described.
 - `--tune`: six net settings fixed in advance, chosen per fold on the fold's own latest training years; the choice per fold is saved in the run's `config.json`.

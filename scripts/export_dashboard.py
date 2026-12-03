@@ -113,11 +113,16 @@ def earnings_moves(dates: np.ndarray, adj: np.ndarray, ev: pd.DataFrame, n: int 
     return out[-n:]
 
 
-def ranking_record() -> dict:
-    """v1.0 ranking results saved in results/ by the final Kaggle run (if present)."""
+# each model on the site, the walk-forward runs that tested it, and the one line the model menu shows about it
+MODELS = {"v1.0": ("fund_sect", "Tested on 13 years and once on unseen 2025–26 data."),
+          "v1.2": ("fund_sect_long_x12", "Stronger in the 2012–2024 tests, not yet confirmed on unseen data.")}
+
+
+def ranking_record(tag: str = "fund_sect") -> dict:
+    """A model's walk-forward ranking results saved in results/ (runs named *_real_stock_h<h>_<tag>)."""
     out = {}
     for h in vr.HORIZONS:
-        d = sorted((ROOT / "results").glob(f"*_real_stock_h{h}_fund_sect"))
+        d = sorted((ROOT / "results").glob(f"*_real_stock_h{h}_{tag}"))
         d = [x for x in d if (x / "metrics.csv").exists() and (x / f"rank_groups_h{h}.csv").exists()]
         if not d:
             continue
@@ -420,9 +425,20 @@ def main() -> None:
         print(f"Model ranks for {rank['n']} stocks (model trained on data to {rank['model']['trained_through']})")
     from src.models import flags, live_record
     track = {"asof": f"{asof:%Y-%m-%d}", "calibrated_to": f"{CALIB_END:%Y-%m-%d}", "ranges": ranges,
-             "ranking": ranking_record(), "holdout": holdout_record(), "factors": factor_record(),
-             "live": live_record.score(live.load() if source == "live" else None),
-             "model": {**rank["model"], "n": rank["n"]} if rank else None}
+             "holdout": holdout_record(), "factors": factor_record()}
+    # every model the site offers: the one in use first, then those ranked alongside it (models/compare/)
+    lp = live.load() if source == "live" else None
+    labels = ([rank.get("label") or "v1.0"] + list((rank.get("others") or {}))) if rank else ["v1.0"]
+    track["primary"] = labels[0]
+    track["models"], track["rankings"], track["lives"] = {}, {}, {}
+    for lab in labels:
+        meta = rank["model"] if rank and lab == labels[0] else (rank["others"][lab]["model"] if rank else None)
+        tag, note = MODELS.get(lab, (None, ""))
+        track["models"][lab] = {**(meta or {}), "n": rank["n"] if rank else None, "note": note}
+        track["rankings"][lab] = ranking_record(tag) if tag else {}
+        track["lives"][lab] = live_record.score(lp, model=lab)
+    track["model"] = track["models"][labels[0]] if rank else None
+    track["ranking"], track["live"] = track["rankings"][labels[0]], track["lives"][labels[0]]
     (out / "track.json").write_text(json.dumps(track), encoding="utf-8")
 
     print("Looking up company names", flush=True)
@@ -520,7 +536,11 @@ def main() -> None:
                  "industry": info.get(t, {}).get("industry"), "warn": warn or None,
                  "rank": ({h: {"pos": v[0], "pct": v[1], "exp": v[2]} for h, v in rank["stocks"][t].items()}
                           if rank and t in rank["stocks"] else None),
-                 "drivers": (rank.get("drivers") or {}).get(t) if rank else None}
+                 "drivers": (rank.get("drivers") or {}).get(t) if rank else None,
+                 # the same for every other model on the site's menu
+                 "ranks": {lab: {h: {"pos": v[0], "pct": v[1], "exp": v[2]} for h, v in o["stocks"][t].items()}
+                           for lab, o in ((rank or {}).get("others") or {}).items() if t in o["stocks"]},
+                 "drvs": {lab: o["drivers"].get(t) for lab, o in ((rank or {}).get("others") or {}).items() if o.get("drivers")}}
         (out / "stocks" / f"{t}.json").write_text(json.dumps(stock, separators=(",", ":")), encoding="utf-8")
         sp = adj[-30:] / adj[-30:][0]
         index.append({"t": t, "name": stock["name"], "sec": info.get(t, {}).get("sector"), "price": stock["price"], "chg": stock["chg"],
@@ -528,7 +548,8 @@ def main() -> None:
                       "next_earn": stock["earnings"]["next"], "reported": stock["earnings"]["reported"], "chg5": stats["chg5"], "chg20": stats["chg20"],
                       "flag": flag, "spark": [round(float(x), 3) for x in sp],
                       "lc": 1 if "low_confidence" in warn else None, "pin": 1 if "pinned" in warn else None,
-                      "rk": {h: v["pct"] for h, v in stock["rank"].items()} if stock["rank"] else None})
+                      "rk": {h: v["pct"] for h, v in stock["rank"].items()} if stock["rank"] else None,
+                      "rks": {lab: {h: v["pct"] for h, v in r.items()} for lab, r in stock["ranks"].items()} or None})
     market = []
     for t, label in MARKET.items():
         f = funds[funds["ticker"] == t]

@@ -1340,3 +1340,23 @@ def test_extra_inputs_use_only_the_past_and_compute_as_described():
     assert f.at[(d, "S0"), "ind_mom"] == pytest.approx(np.mean([mom[t] for t in ("S1", "S2", "S3")]))   # peers only, not itself
     assert f.loc[(slice(None), "S0"), "season"].loc[: days[260]].isna().all()       # needs two past years first
     assert set(EXTRA_FEATURES) <= set(f.columns)
+
+
+def test_live_record_keeps_each_models_forecasts_apart(tmp_path, monkeypatch):
+    from src.models import live_record as lr
+    from src.models import production as prod
+    assert prod.label({"version": "1.0"}) == "v1.0" and prod.label({"version": "1.2"}) == "v1.2"
+    monkeypatch.setattr(lr, "RANKS", tmp_path / "fc"); monkeypatch.setattr(lr, "RANGES", tmp_path / "rg")
+    (tmp_path / "fc").mkdir()
+    days = pd.bdate_range("2026-11-02", periods=12)
+    rows = [(d, "SPY", 100.0, 100.0) for d in days]
+    for k in range(25):
+        rows += [(d, f"S{k}", 50 * (1 + 0.001 * (k - 12) * i), 50 * (1 + 0.001 * (k - 12) * i)) for i, d in enumerate(days)]
+    px = pd.DataFrame(rows, columns=["date", "ticker", "close", "adj_close"])
+    old = pd.DataFrame([(f"{days[0]:%Y-%m-%d}", f"S{k}", 5, k, k / 24) for k in range(25)], columns=["asof", "ticker", "horizon", "score", "pct"])
+    old.to_csv(tmp_path / "fc" / f"{days[0]:%Y-%m-%d}.csv", index=False)              # before 3 Dec: no model column = v1.0
+    new = pd.DataFrame([(f"{days[1]:%Y-%m-%d}", f"S{k}", 5, -k, 1 - k / 24, "v1.2") for k in range(25)],
+                       columns=["asof", "ticker", "horizon", "score", "pct", "model"])     # a model that ranks them backwards
+    new.to_csv(tmp_path / "fc" / f"{days[1]:%Y-%m-%d}__v1.2.csv", index=False)
+    a, b = lr.score(px, model="v1.0")["ranking"]["5"], lr.score(px, model="v1.2")["ranking"]["5"]
+    assert a["days"] == 1 and a["rank_ic"] > 0.99 and b["days"] == 1 and b["rank_ic"] < -0.99

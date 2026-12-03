@@ -333,7 +333,7 @@ Nothing here is committed to the repo: price and news data are licensed, and the
 | Server | Python standard library `http.server`, one background thread; ranking in a separate process | No framework needed at this size |
 | Hosting | AWS Lightsail, 1 GB, Sydney ($7 a month), Caddy for HTTPS, systemd service | Same program as on the PC; fits the budget |
 | Dashboard | Plain HTML, CSS and JavaScript; TradingView Lightweight Charts 5.3 (bundled in `app/vendor`) | No build step |
-| Tests | pytest, 63 tests, GitHub Actions on every push | Synthetic data, no keys needed |
+| Tests | pytest, 64 tests, GitHub Actions on every push | Synthetic data, no keys needed |
 | Settings and secrets | `config/settings.yaml`; API keys in `.env`, never committed | — |
 
 More detail, including the evaluation rules and how each feature avoids look-ahead: [`docs/architecture.md`](docs/architecture.md).
@@ -476,7 +476,7 @@ cd LatticeX
 python -m venv .venv
 .venv\Scripts\activate            # Windows cmd  (PowerShell: .venv\Scripts\Activate.ps1, macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-pytest -q                          # 63 tests, ~5 minutes, no data or keys needed
+pytest -q                          # 64 tests, ~5 minutes, no data or keys needed
 ```
 
 Try the full pipeline on synthetic data (no keys needed):

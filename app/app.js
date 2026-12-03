@@ -493,6 +493,7 @@
     }
     clearTimeout(slow);
     if (state.sel !== t) return;
+    applyStock(s);
     state.stock = s;
     $("chart").classList.remove("loading");
     if (document.querySelector(".stage.skel")) stageSkeleton(false);
@@ -684,7 +685,9 @@
     fig.innerHTML = `<p class="fig-k">Score against the market</p>
       <p class="fig-v${dim ? " dim" : ""}"><b class="sc">${sc}</b><small>/10</small></p>
       <p class="fig-s">${cap(words)} · ${ordinal(x.pos)} of ${M.n}</p>
-      <span class="dial" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 === sc ? "on" : i + 1 < sc ? "past" : ""}"></i>`).join("")}</span>`;
+
+      <span class="dial" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 === sc ? "on" : i + 1 < sc ? "past" : ""}"></i>`).join("")}</span>
+      ${Object.keys(state.track.models || {}).length > 1 ? `<p class="fig-note">Model ${esc(state.model)}${M.note ? `: ${esc(M.note)}` : ""}</p>` : ""}`;
     box.innerHTML = (note ? `<p class="rk-note">${esc(note)}</p>` : "") + drv(s.drivers && s.drivers[h]) +
       `<p class="fine">${mine ? `In ${K.score_years[0]}–${K.score_years[1]} tests, stocks scored ${sc} beat the S&P 500 over ${h} days ${pct(mine.beat)} of the time. ` : ""}` +
       `A score is an order of all ${M.n} stocks against the market, not a price, and an edge across many stocks, not a sure call on one.</p>`;
@@ -1115,6 +1118,42 @@
     route();
     window.scrollTo(0, 0);
   }
+  // ---------- which model's ranks the page shows ----------
+  // The model in use writes rank / rk / drivers; every other model on the menu sits beside them (ranks / rks / drvs).
+  // Choosing a model swaps the copies in place, so every view reads s.rank, s.rk and s.drivers as before.
+  function setupModels() {
+    const T = state.track, labs = Object.keys(T.models || {});
+    T._base = { model: T.model, ranking: T.ranking, live: T.live };
+    const saved = store.get("lattice-model");
+    state.model = labs.includes(saved) ? saved : T.primary || labs[0] || null;
+    const sel = $("model"), box = $("modelpick");
+    box.hidden = labs.length < 2;
+    sel.innerHTML = labs.map((l) => `<option value="${l}">${l}${l === T.primary ? " (in use)" : ""}</option>`).join("");
+    sel.value = state.model || "";
+    sel.addEventListener("change", () => { state.model = sel.value; store.set("lattice-model", sel.value); applyModel(); });
+    applyModel(true);
+  }
+  function applyStock(s) {
+    const m = state.model, prim = state.track.primary;
+    if (!("_rank0" in s)) { s._rank0 = s.rank; s._drv0 = s.drivers; }
+    s.rank = !m || m === prim ? s._rank0 : (s.ranks && s.ranks[m]) || null;
+    s.drivers = !m || m === prim ? s._drv0 : (s.drvs && s.drvs[m]) || null;
+  }
+  function applyModel(first) {
+    const T = state.track, m = state.model, prim = T.primary;
+    T.model = m && T.models ? T.models[m] : T._base.model;
+    T.ranking = m && T.rankings ? T.rankings[m] || {} : T._base.ranking;
+    T.live = m && T.lives ? T.lives[m] || {} : T._base.live;
+    for (const s of state.index.stocks) {
+      if (!("_rk0" in s)) s._rk0 = s.rk;
+      s.rk = !m || m === prim ? s._rk0 : (s.rks && s.rks[m]) || null;
+    }
+    if (first) return;
+    renderList();
+    if (state.stock) { applyStock(state.stock); renderStock(false, false); }
+    if (state.view === "overview") renderOverview();
+    if (state.view === "record") renderRecord();
+  }
   function setH(h) {
     state.h = h;
     document.querySelectorAll("[data-h]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.h === h)));
@@ -1151,6 +1190,7 @@
       return;
     }
     state.index = index; state.track = track;
+    setupModels();
     state.soonBy = nextDays(index.asof, 20)[19];
     const built = index.built ? new Date(index.built) : null;
     footer();

@@ -339,6 +339,25 @@ v1.0 was rerun in the same session and reproduced the 14 Nov numbers exactly (0.
 - **Insiders and 8-K events add nothing** to the ranking of S&P 500 stocks. Insiders of large companies mostly sell for their own reasons and rarely buy.
 - **Training on only recent years is much worse.** With a signal this small the model needs all the history it can get: more data, not faster adaptation. This is the strongest argument for the longer, survivorship-free data in `data-plan.md`.
 
+## 5h. v1.2 candidates: six more price inputs and a tuning grid (3 Dec 2026, Colab T4, 9 runs, 40 minutes)
+
+v1.0 reproduced exactly again (0.0149 / 0.0197 / 0.0199). Rules fixed before the run in `decisions.md`.
+
+| Run | Horizon | Rank IC | v1.0 | Gain | Paired t | Years better |
+|---|---|---|---|---|---|---|
+| + long-term + six inputs (v1.2 candidate) | 5 d | 0.0194 | 0.0149 | +0.0046 (+31%) | 1.80 | 8 of 13 |
+| + long-term + six inputs (v1.2 candidate) | 20 d | 0.0274 | 0.0197 | +0.0078 (+39%) | 1.77 | 9 of 13 |
+| + long-term + six inputs (v1.2 candidate) | 60 d | 0.0338 | 0.0199 | +0.0139 (+70%) | 2.04 | 9 of 13 |
+| + six inputs only | 20 d | 0.0260 | 0.0197 | +0.0064 | 1.46 | 8 of 13 |
+| tuning only | 20 d | 0.0195 | 0.0197 | −0.0001 | −0.07 | 7 of 13 |
+| long-term + six inputs, tuned vs not tuned | 20 d | 0.0286 | 0.0274 | +0.0012 | 0.76 | 5 of 13 |
+
+**Reading.**
+- **v1.2 candidate:** higher at all three horizons ✓ and better in most years at each ✓, but the average paired t is **1.87**, under the 2 fixed beforehand ✗. **Not adopted by the rule.** It is the strongest result of the project so far (rank IC +31% / +39% / +70%), and the rule is not changed after seeing it.
+- **The six inputs carry most of the gain** (20 d: 0.0260 alone, against 0.0225 for the long-term inputs alone).
+- **Tuning: out.** No gain alone or on top of the new inputs (paired t −0.07 and 0.76). v1.0's settings stay.
+- Decisive next checks, both already planned: the live shadow run against v1.0, and the 1995–2011 test once the longer data exists.
+
 ## 6. Single-feature ICs (2010–2024)
 
 All single features have |IC| ≤ 0.022. Strongest: book-to-market (−0.022), short-term reversal (`ret_5`, `ret_20` negative), free-cash-flow yield (+0.013), sector-relative momentum (+0.013), sector-relative earnings surprise (+0.011), accruals (−0.011). File: [`../results/factor_ic_2010_2024.csv`](../results/factor_ic_2010_2024.csv).

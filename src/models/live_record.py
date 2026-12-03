@@ -45,8 +45,10 @@ def _ends(cal: np.ndarray, asof: pd.Series, h: int) -> pd.Series:
     return pd.Series(out, index=asof.index)
 
 
-def score(prices: pd.DataFrame | None, benchmark: str = "SPY") -> dict:
-    """prices: daily closes (ticker, date, close, adj_close) including the benchmark, as in data/live/prices.parquet."""
+def score(prices: pd.DataFrame | None, benchmark: str = "SPY", model: str | None = None) -> dict:
+    """prices: daily closes (ticker, date, close, adj_close) including the benchmark, as in data/live/prices.parquet.
+    model: score only that model's rankings ("v1.0", "v1.2" ...). Logs from before 3 Dec 2026 have no model column:
+    they were all made by v1.0."""
     out = {"ranking": {}, "ranges": {}, "since": None, "next": {}}
     if prices is None or prices.empty:
         return out
@@ -60,6 +62,10 @@ def score(prices: pd.DataFrame | None, benchmark: str = "SPY") -> dict:
     look = lambda s, t, d: s.reindex(pd.MultiIndex.from_arrays([t, d])).to_numpy()
 
     f = _read(RANKS)
+    if len(f):
+        f["model"] = f["model"].fillna("v1.0") if "model" in f else "v1.0"
+        if model:
+            f = f[f["model"] == model]
     if len(f):
         out["since"] = f"{f['asof'].min():%Y-%m-%d}"
         for h in HORIZONS:
