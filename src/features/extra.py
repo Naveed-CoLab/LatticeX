@@ -53,7 +53,9 @@ def extra_features(prices: pd.DataFrame, benchmark: str = "SPY", sic2: dict | No
     Returns date, ticker and the six inputs (not ranked; build_panel ranks them across stocks on each date)."""
     p = prices[["date", "ticker", "adj_close", "volume"]].sort_values(["ticker", "date"]).reset_index(drop=True)
     g = p.groupby("ticker", sort=False)
-    ret = g["adj_close"].pct_change()
+    # carry the last price over empty days before taking the change, explicitly (pandas' old default, which the
+    # trained v1.2 model saw; newer pandas no longer does this by itself)
+    ret = g["adj_close"].ffill().groupby(p["ticker"], sort=False).pct_change(fill_method=None)
     lr = np.log1p(ret)
     out = p[["date", "ticker"]].copy()
 
@@ -83,7 +85,7 @@ def extra_features(prices: pd.DataFrame, benchmark: str = "SPY", sic2: dict | No
 
     # seasonality: the same calendar month in each of the last five years
     me = p.assign(ym=p["date"].dt.to_period("M")).groupby(["ticker", "ym"], sort=False)["adj_close"].last().reset_index()
-    me["mret"] = me.groupby("ticker", sort=False)["adj_close"].pct_change()
+    me["mret"] = me.groupby("ticker", sort=False)["adj_close"].ffill().groupby(me["ticker"], sort=False).pct_change(fill_method=None)
     wide = me.pivot(index="ym", columns="ticker", values="mret").sort_index()
     wide = wide.reindex(pd.period_range(wide.index.min(), wide.index.max(), freq="M"))
     lags = [wide.shift(12 * k) for k in range(1, 6)]
