@@ -14,6 +14,12 @@ News (Benzinga + FinBERT)
 Fundamentals (SEC EDGAR, CPU, ~10-20 min)
   python -m scripts.kaggle_cloud fundamentals-download
 
+Intraday volatility (Alpaca 5-minute bars since 2016, CPU, about 3-4 h, runs on Kaggle while the PC is off)
+  python -m scripts.kaggle_cloud upload-secrets                once, so the job has the Alpaca keys
+  python -m scripts.kaggle_cloud intraday-download --no-wait   start it and return
+  python -m scripts.kaggle_cloud download intraday-download    later: copies data\\raw\\intraday to the PC
+  (then on the PC: python -m src.ingest.alpaca_intraday --combine)
+
 Kronos (pretrained, zero-shot, GPU)
   python -m scripts.kaggle_cloud kronos --timing              speed test (~5-10 min), estimates the full run
   python -m scripts.kaggle_cloud kronos --years 2010 2016     one chunk (then --years 2017 2024)
@@ -71,7 +77,7 @@ DATA_SLUG, SECRETS_SLUG = "latticeiq-data", "latticeiq-secrets"
 DATA_FILES = ["prices.parquet", "macro.parquet", "news_articles.parquet", "news_scored.parquet",
               "fundamentals.parquet", "kronos_forecasts.parquet", "timesfm_forecasts.parquet", "sec_events.parquet",
               "insider_trades.parquet"]
-SECRET_KEYS = ["BENZINGA_API_KEY", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT"]
+SECRET_KEYS = ["BENZINGA_API_KEY", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT", "ALPACA_API_KEY", "ALPACA_API_SECRET"]
 CODE_DIRS = ["src", "scripts", "config"]
 
 # name -> kernel settings. "sources" are earlier jobs whose outputs this job reads.
@@ -81,6 +87,7 @@ JOBS = {
     "fundamentals-download": {"gpu": False, "secrets": True, "sources": [],
                               "keep": ["data/clean/fundamentals.parquet"]},
     "news-score":    {"gpu": True, "secrets": False, "sources": [], "keep": ["data/clean/news_scored.parquet"]},
+    "intraday-download": {"gpu": False, "secrets": True, "sources": [], "keep": ["data/raw/intraday"]},
     "experiments":   {"gpu": True, "secrets": False, "sources": [], "keep": ["results"]},
     "brackets":      {"gpu": True, "secrets": False, "sources": [], "keep": ["results"]},
     "crash":         {"gpu": True, "secrets": False, "sources": [], "keep": ["results"]},
@@ -326,6 +333,10 @@ def download(name: str, wait: bool = True, poll_minutes: int = 2, variant: str =
         shutil.copy2(f, ROOT / "models" / f.name)
         print(f"  -> models\\{f.name} ({f.stat().st_size / 1e3:.0f} KB). The dashboard uses it from its next start: "
               f"python -m scripts.run_dashboard")
+    if (base / "data" / "raw" / "intraday").exists():           # one small file per stock-year, merged in
+        shutil.copytree(base / "data" / "raw" / "intraday", path("raw") / "intraday", dirs_exist_ok=True)
+        n = len(list((path("raw") / "intraday").glob("*/*.parquet")))
+        print(f"  -> data\\raw\\intraday: {n:,} stock-years on this PC. Next: python -m src.ingest.alpaca_intraday --combine")
     for log in sorted((base / "logs").glob("*.log")) if (base / "logs").exists() else []:
         dest = path("results") / f"kaggle_{slug(name, variant)}_{log.name}"
         shutil.copy2(log, dest)
@@ -379,6 +390,8 @@ def main(argv: list) -> None:
         steps = ["src.ingest.benzinga " + " ".join(rest)]
     elif cmd == "fundamentals-download":
         steps = ["src.ingest.edgar " + " ".join(rest)]
+    elif cmd == "intraday-download":
+        steps = ["src.ingest.alpaca_intraday " + (" ".join(rest) if rest else "--workers 8")]
     elif cmd == "news-score":
         steps = ["src.news.sentiment"]
     elif cmd == "experiments":
