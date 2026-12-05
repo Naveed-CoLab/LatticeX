@@ -26,6 +26,7 @@ intraday inputs go into it. Results are published whatever they are.
 Output: results/<time>_ranges_tomorrow/summary.json and by_year.csv, and a table on screen.
 """
 import json
+import time
 from datetime import datetime
 
 import pandas as pd
@@ -36,12 +37,18 @@ from src.models import vol_ranges as vr
 
 H = 1
 RULE = {"max_coverage_loss": 0.005, "years_better": 6, "min_t": 2.0}
+T0 = time.time()
+
+
+def step(msg: str) -> None:
+    print(f"[{(time.time() - T0) / 60:4.1f} min] {msg}", flush=True)
 
 
 def main() -> None:
     f_iv = path("clean") / "intraday_rv.parquet"
     if not f_iv.exists():
         raise SystemExit("data/clean/intraday_rv.parquet is missing: run python -m src.ingest.alpaca_intraday --combine first.")
+    step("1/6 Reading prices (about 4 million stock-days)")
     u = pd.read_csv(ROOT / "config" / "universe.csv", parse_dates=["start", "end"])
     u = u[u["type"] == "stock"]
     cols = ["ticker", "date", "open", "high", "low", "close", "adj_close"]
@@ -49,14 +56,19 @@ def main() -> None:
     allpx = allpx[(allpx[cols[2:]] > 0).all(axis=1)]
     px = allpx[allpx["ticker"].isin(u["ticker"])].sort_values(["ticker", "date"]).reset_index(drop=True)
     spy = allpx[allpx["ticker"] == "SPY"].sort_values("date")
+    step(f"2/6 Earnings dates and each stock's typical earnings move ({px['ticker'].nunique()} stocks)")
     ev = pd.read_parquet(path("clean") / "sec_events.parquet")
     est, et = vr.expected_earnings(ev), vr.earnings_typical(px, ev)
-    print("Measuring volatility (daily and intraday)", flush=True)
+    step("3/6 Daily volatility measures for every stock and day (the longest step, about 5-10 minutes)")
     f = vr.features(px, spy)
+    step("4/6 Intraday volatility measures from the 5-minute bars")
     har = intraday_measures(pd.read_parquet(f_iv, columns=["date", "ticker", "n", "rv", "rv_down"]))
+    step("5/6 Weekly forecast rows (Wednesday -> Thursday)")
     m = vr.panel(f, u, est, H, et).merge(har, on=["ticker", "date"], how="inner").dropna(subset=HAR)
     m = m[(m[HAR] > 0).all(axis=1)].reset_index(drop=True)
+    step(f"6/6 Fitting and scoring v2 and v3 for each test year 2017-2024 ({len(m):,} rows)")
     s, by_year = run_horizon(m, H)
+    step("done")
     s["passes"] = {                                    # this test's own rule (see above), not the 5/20/60-day one
         "coverage": bool(s["v3"]["held80"] >= s["v2"]["held80"] - RULE["max_coverage_loss"]
                          and s["v3"]["held90"] >= s["v2"]["held90"] - RULE["max_coverage_loss"]),
