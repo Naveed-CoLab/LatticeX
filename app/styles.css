@@ -842,3 +842,30 @@ thead th { background: none; color: var(--ink-3); font-weight: 500; }
 .modelpick + .icon { margin-left: 4px; }
 .fig-note { margin-top: 10px !important; font-size: 12.5px; color: var(--ink-3); max-width: 34ch; }
 @media (max-width: 780px) { .modelpick span { display: none; } }
+
+/* 6 Dec 2026: calmer big numbers and layout fixes.
+   The headline numbers used a 125% wide face at up to 84px, which crowded laptop screens; they are now
+   narrower and smaller, still the largest thing in their section. */
+.price { font-size: clamp(34px, 3.6vw, 48px); font-stretch: 108%; letter-spacing: -0.01em; }
+.hero-v { font-size: clamp(38px, 4.6vw, 58px); font-stretch: 108%; letter-spacing: -0.015em; }
+.rec-v { font-size: clamp(36px, 4.2vw, 52px); font-stretch: 108%; letter-spacing: -0.015em; }
+.fig-v { font-size: clamp(24px, 2.7vw, 32px); font-stretch: 108%; }
+.fig-v i { font-size: 0.55em; }
+.symline h1 { font-size: 22px; font-stretch: 104%; }
+.ahead-top h2, .overview .ov h2 { font-stretch: 104%; }
+.mv .val.sc { font-stretch: 104%; }
+.hero .lede { font-size: 16.5px; }
+
+/* the stock list stays exactly under the 64px top bar (it sat 6px too high and its top was cut off) */
+@media (min-width: 781px) { .rail { top: 64px; height: calc(100vh - 64px); } }
+
+/* track record: room between the look-ahead buttons and the numbers */
+.rec-figs { margin-top: 18px; }
+
+/* phones: wide tables scroll sideways instead of squeezing every header to one word per line */
+@media (max-width: 780px) {
+  .record table, .years table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .record th, .record td { white-space: nowrap; }
+  .rec-figs { gap: 18px 32px; }
+  .rec-figs > div { min-width: 0; }
+}
