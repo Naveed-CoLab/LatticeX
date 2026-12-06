@@ -34,12 +34,16 @@
   <a href="#results-at-a-glance">Results</a> ·
   <a href="#models-what-we-picked-and-what-we-dropped">Models</a> ·
   <a href="#system-architecture">Architecture</a> ·
+  <a href="#repository-map">Repository map</a> ·
   <a href="#requirements">Requirements</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="docs/README.md">Docs</a> ·
   <a href="docs/PROGRESS.md">Progress</a>
 </p>
 
 A university final-year project (2026), built to become a product. **New here? Start with [`docs/project-flow.md`](docs/project-flow.md)**: the whole project as one step-by-step story, with the status of each step.
+
+**Finding your way.** The [system diagram](#system-architecture) shows every part on one page. The model code is mapped in [`src/README.md`](src/README.md), the commands in [`scripts/README.md`](scripts/README.md), and the documents, with their reading order, in [`docs/README.md`](docs/README.md). The short version is in [Repository map](#repository-map).
 
 > **Not investment advice.** This is a research project. All results are historical backtests, and no return or profit claim is made.
 
@@ -47,18 +51,19 @@ A university final-year project (2026), built to become a product. **New here? S
 
 ---
 
-## Status (19 Nov 2026)
+## Status (6 Dec 2026)
 
 | Part | State |
 |---|---|
 | Data: prices, fundamentals, SEC filings, audited S&P 500 membership | Built. Research data frozen as "universe v2" (722 stocks, 2000–2026) |
-| Ranking model v1.0 | Final. Measured on 13 test years, trained once on all data, saved, used every day |
+| Ranking model | **v1.2 ranks every stock by default** (52 inputs; rank IC 0.019 / 0.027 / 0.034 on 2012–2024), labelled "not yet confirmed on unseen data" because it missed the bar set before its test (average t 1.87 against 2). **v1.0** (44 inputs, the measured model: 0.015 / 0.020 / 0.020) ranks every day alongside it; a menu on the site switches between them |
 | Price ranges (range model v2) | Final. Measured on 2012–2024 and **passed the one-time 2025–26 holdout test** (80% range held 78.9% / 78.1% / 77.8%) |
 | Dashboard | Built: three pages, score 1–10, past calls on the chart, real-time prices (IEX) with a delayed fallback, market open or closed. Hosted on one AWS server over HTTPS, open without a login |
 | 2025–26 holdout test | Rules fixed in [`docs/holdout-lock.md`](docs/holdout-lock.md) before the run. Price ranges: passed (18 Nov). Ranking: running |
 | News sentiment | Tested on 2018–2024: +0.003 rank IC, not distinguishable from chance; **not added** |
 | Crash risk, recovery odds, sector-neutral target | Code written, not yet measured on real data |
 | SEC 8-K event features | Filings downloaded and shown in the dashboard; features not written yet |
+| Range improvements (tested 5 Dec, not yet on the site) | Intraday volatility from 5-minute bars: no help at 5–60 days, but a better range for **tomorrow** (8 of 8 years, t 4.86). **Adaptive calibration** brings the 80% range back to 79.5–79.8% at 1, 5 and 20 days (ranges 3–4% wider); 60 days keeps the current method. The site is frozen until after the final defence; these go in afterwards ([`docs/results.md`](docs/results.md) 5i) |
 | Live track record | Built 1 Dec: every published ranking (since 16 Nov) and range (since 1 Dec) is scored once its window ends, on the Track record page |
 | Warnings and model versions | Built 1 Dec: low-confidence and price-pinned notes; retrained models are checked before use and can be rolled back |
 | Insider purchases (SEC Form 4), 8-K events, rolling-window test | Inputs built; comparisons with v1.0 pending |
@@ -71,7 +76,7 @@ For every S&P 500 stock, after each market close:
 
 | Output | Meaning | Where it comes from |
 |---|---|---|
-| **Rank against the market** | Where the stock stands among about 500 for the next 5 / 20 / 60 trading days, as a score from 1 to 10, with the expected return above or below SPY | Neural net v1.0 |
+| **Rank against the market** | Where the stock stands among about 500 for the next 5 / 20 / 60 trading days, as a score from 1 to 10, with the expected return above or below SPY | Neural net v1.2 (default) or v1.0 |
 | **Track record for that score** | How often stocks with each score beat SPY in 13 test years; past top- and bottom-fifth calls marked on the chart with how each turned out | Walk-forward test, 2025–26 holdout, daily forecast log |
 | **Price ranges** | Ranges that should hold the price 1 time in 2, 4 times in 5 and 9 times in 10; wider when an earnings report falls inside the window. For the last day: the likely middle and how high and how low that day may trade. Each shows how often it held on unseen 2025–26 data | Volatility range model v2 |
 | **Today's price and live ranges** | Real-time prices while the US market is open, a market open / closed badge, and a warning on days with an unusually big move; the ranges follow the price | Alpaca (IEX exchange, real time); Yahoo Finance (delayed) as the fallback |
@@ -144,6 +149,7 @@ One rule decided everything: a model or feature group stays only if it improves 
 | Job | Choice | Details | Measured |
 |---|---|---|---|
 | Rank stocks against the market | **Neural net, average of 3 seeds ("v1.0")** | Input 44 features → 64 → 32 → 1, ReLU, dropout 0.1, Adam, up to 8 passes with early stopping. One model per horizon. Features are ranked across stocks on each day. Target: return minus SPY's, extreme 1% clipped per day. Each forecast is multiplied by a trust factor *k* between 0 and 1, learned from the latest training years | Rank IC 0.0149 / 0.0197 / 0.0199, t 3.07 / 3.18 / 2.23 |
+| Rank stocks, shown by default since 3 Dec | **v1.2: the same net with 52 inputs** | v1.0's 44 plus closeness to the 52-week high, residual momentum, biggest one-day gain in a month, same-month seasonality, price impact, industry momentum, and 3- and 5-year returns. On the site labelled "not yet confirmed on unseen data": it missed the bar fixed before its test, so v1.0 stays the measured model and ranks alongside it | Rank IC 0.0194 / 0.0274 / 0.0338; paired t against v1.0 1.80 / 1.77 / 2.04 (average 1.87, bar 2) |
 | Features | **Price and volume (17) + fundamentals (15) + sector (12)** | Momentum, reversal, volatility, beta; value, profitability, growth, earnings surprise from SEC filings; sector momentum and each stock's position inside its sector | Sectors gave the biggest single gain (0.0115 → 0.0140 on the early list) |
 | Price ranges | **Volatility range model v2** | A regression forecasts each stock's volatility over the window (five volatility measures, the market's mood, expected earnings and the stock's typical earnings move); the range = price × exp(lower or upper multiplier × forecast × √days). Multipliers fitted on past windows, up and down separately, with separate ones when an earnings report is expected. 2–5% narrower than v1 at the same hit rate | 80% range held 79.3% / 79.0% / 79.1% on 2012–2024 and 78.9% / 78.1% / 77.8% on the 2025–26 holdout (pass); in earnings windows 77–79% (a one-size range: 57%) |
 | Baseline | **Random Walk** (forecast = no excess return) | Every model must beat it | Rank IC 0 by construction |
@@ -187,62 +193,14 @@ Next candidates, not started: SEC 8-K events as inputs (the filings are already 
 
 ## System architecture
 
-Four places run code: the PC (research downloads, experiments started from here), Kaggle (training and experiments on a free GPU), one AWS Lightsail server that runs the same daily program as the PC behind HTTPS (Caddy), and the browser (the dashboard). There is no database: data is kept in files.
+Four places run code: the PC (downloads, starts experiments), Kaggle and Colab (training and tests on free GPUs), one AWS Lightsail server that runs the daily program behind HTTPS (Caddy), and the browser (the dashboard). There is no database: data is kept in files. The system has two halves that share the same feature code: the **research half** finds and proves a model on frozen data, and the **daily half** runs the chosen model after every close.
 
-```mermaid
-flowchart LR
-    subgraph EXT["Outside sources"]
-        TG["Tiingo + Yahoo<br/>research price history"]
-        MEM["S&P 500<br/>membership history"]
-        SEC["SEC EDGAR<br/>fundamentals, 8-K filings"]
-        YH["Yahoo Finance<br/>daily prices, analyst views"]
-        ALP["Alpaca<br/>real-time prices (IEX);<br/>news: tested, not added"]
-    end
-    subgraph PC["The PC or the AWS server, Python 3.11+"]
-        ING["Downloaders<br/>src/ingest"]
-        RES[("Research data, frozen<br/>data/clean")]
-        LIVE[("Daily prices and filings<br/>data/live")]
-        MODEL[("Saved model<br/>models/latticeiq_v1.npz")]
-        SCORE["Daily ranking<br/>src/models/production.py<br/>uses src/features"]
-        RANGE["Range model<br/>src/models/vol_ranges.py"]
-        RANK[("Ranks and forecast log<br/>data/live")]
-        EXP["Page data builder<br/>scripts/export_dashboard.py"]
-        PAGE[("Page data<br/>app/data")]
-        SRV["Web server<br/>scripts/run_dashboard.py<br/>(on AWS behind Caddy, HTTPS)"]
-    end
-    subgraph KG["Kaggle GPU"]
-        WF["Walk-forward experiments<br/>scripts/run_experiment.py"]
-        TR["Train v1.0 once<br/>scripts/train_final.py"]
-        OUT[("Test results<br/>results/")]
-    end
-    subgraph BR["Browser"]
-        UI["Dashboard<br/>Overview, Stocks, Track record"]
-    end
-    TG --> ING
-    MEM --> ING
-    SEC --> ING
-    YH --> ING
-    ALP -.-> ING
-    ING --> RES
-    ING --> LIVE
-    RES --> WF
-    RES --> TR
-    WF --> OUT
-    TR --> MODEL
-    MODEL --> SCORE
-    RES --> SCORE
-    LIVE --> SCORE
-    SCORE --> RANK
-    LIVE --> RANGE
-    RANGE --> EXP
-    RANK --> EXP
-    OUT --> EXP
-    EXP --> PAGE
-    PAGE --> SRV
-    ALP -->|real-time prices during the day| SRV
-    YH -->|delayed prices, fallback| SRV
-    SRV <-->|pages and JSON| UI
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system_diagram_dark.png">
+  <img alt="LatticeIQ system diagram. Outside data (prices, S&amp;P 500 membership, SEC filings, Alpaca) feeds two halves. Research half, offline: R1 download and clean (src/ingest), R2 frozen research data (data/clean), R3 inputs and target (src/features), R4 walk-forward tests (scripts/run_experiment.py), R5 keep or drop (results, docs/decisions.md), R6 train once (scripts/train_final.py) into the saved models (models/latticeiq_v1.npz). Daily half, on the AWS server: D1 update prices and filings, D2 live data, D3 rank every stock (src/models/production.py), D4 price ranges (src/models/vol_ranges.py), D5 build page data (scripts/export_dashboard.py), D6 web server (scripts/run_dashboard.py), D7 live track record. The web server feeds the dashboard in the browser (app/)." src="docs/assets/system_diagram_light.png" width="100%">
+</picture>
+
+<sub>Steps R1–R6 run once per model version; D1–D7 run after every US market close. The same picture as an editable Mermaid chart is in [`docs/architecture.md`](docs/architecture.md#system-diagram); its source is [`docs/assets/diagram/system_diagram.html`](docs/assets/diagram/system_diagram.html).</sub>
 
 ### Components
 
@@ -253,7 +211,7 @@ flowchart LR
 | 3 | Feature code | `src/features/`, `src/targets.py`, `src/data/clean.py` | Point-in-time features and targets on the trading calendar | Prices, fundamentals | In-memory panel (one row per stock per day) |
 | 4 | Experiment runner | `scripts/run_experiment.py`, `src/folds.py`, `src/eval/metrics.py` | Walk-forward training and scoring of any model and feature set | Panel | `results/<run>/` |
 | 5 | Kaggle job runner | `scripts/kaggle_cloud.py`, `kaggle/` | Upload data, start a GPU job, fetch its output | `data/clean/`, repo code | `results/`, `models/` |
-| 6 | Daily model | `src/models/production.py`, `scripts/train_final.py`, `scripts/score_today.py` | Train v1.0 once and save it; rank every stock after each close with numpy only | `models/latticeiq_v1.npz`, research + daily prices, fundamentals | `data/live/rank.json`, `data/live/forecasts/<day>.csv` |
+| 6 | Daily model | `src/models/production.py`, `scripts/train_final.py`, `scripts/score_today.py` | Train once and save it; rank every stock after each close with numpy only (v1.2 in `models/latticeiq_v1.npz`, v1.0 in `models/compare/`) | `models/latticeiq_v1.npz`, research + daily prices, fundamentals | `data/live/rank.json`, `data/live/forecasts/<day>.csv` |
 | 7 | Daily price update | `src/ingest/live.py`, `src/ingest/alpaca_live.py` | Latest closing prices (3 years); prices during the day in real time from IEX, or delayed from Yahoo; the market clock (holidays included, with Alpaca keys) | Yahoo, Alpaca | `data/live/prices.parquet` |
 | 8 | Range model | `src/models/vol_ranges.py` | 50 / 80 / 90% price ranges for 5 / 20 / 60 days, earnings-aware, plus the last day's likely middle, high and low | Prices (stocks and SPY), filing dates | `data/live/range_fit.json` |
 | 9 | Analyst views | `src/ingest/analysts.py` | Price targets and ratings for one stock, kept for a day, with a daily history | Yahoo | `data/live/analysts/<T>.json` |
@@ -510,60 +468,79 @@ Details of every part of the page: [`app/README.md`](app/README.md).
 
 **On a server.** The same program runs on one small AWS Lightsail server (about $7 a month) behind HTTPS, with no login since 19 Nov (a password can be switched back on in `.env`): `deploy/aws/setup.sh` installs it, and [`deploy/aws/README.md`](deploy/aws/README.md) has the steps. The free price data is licensed for personal or research use, so the site asks search engines not to list it, and a licensed feed comes before promoting it.
 
-## Repository layout
+## Repository map
 
 ```
 LatticeX/
-├── config/            settings.yaml (horizons, folds, model settings) + stock list with S&P 500 membership dates
-├── src/
-│   ├── ingest/        downloaders: Tiingo and Yahoo prices, daily prices (live), real-time prices (alpaca_live),
-│   │                  analyst views, SEC fundamentals, SEC 8-K events, FRED, news (Alpaca)
-│   ├── data/          calendar alignment, synthetic test data
-│   ├── features/      price, fundamentals, sector (in the model); macro, news, pretrained forecasts (tested)
-│   ├── models/        production (daily model), vol_ranges (price ranges), neural net and ensemble, XGBoost,
-│   │                  Random Walk, ARIMA, Kronos and TimesFM runners
-│   ├── news/          sentiment scoring
-│   ├── eval/          metrics: hit rate, rank IC + Newey-West t, Diebold-Mariano
-│   ├── targets.py     future excess return vs SPY
-│   ├── folds.py       walk-forward folds with gap, holdout lock
-│   └── universe.py    point-in-time S&P 500 membership
-├── scripts/           run_experiment, run_brackets, run_crash_risk, run_recovery, kaggle_cloud,
-│                      build_universe, audit_universe, check_keys,
-│                      train_final (train the daily model), score_today (rank today's stocks),
-│                      export_dashboard (build page data), run_dashboard (web server),
-│                      holdout_ranges (one-time range test), rank_scores (record of each score),
-│                      readme_shots (screenshots for this README)
-├── app/               the dashboard (plain HTML, CSS and JavaScript; page data built locally, not committed)
-├── kaggle/            code that runs inside Kaggle notebooks
-├── deploy/aws/        put the dashboard on an AWS server: setup script, service, HTTPS, data upload
-├── tests/             leakage and correctness tests (run on every push by GitHub Actions)
-├── results/           experiment summaries (metrics CSV/JSON; predictions are not committed)
-├── data/              not committed: rebuilt by the download scripts (see data/README.md)
-├── models/            not committed: trained models (see models/README.md)
-└── docs/              project flow, methodology, architecture, data sources, results, decisions, holdout lock,
-                       market comparison, progress log
+├── README.md          you are here: the product, results, architecture, requirements
+│
+├── src/               THE LIBRARY: data, inputs, models, scoring          → src/README.md
+│   ├── ingest/          downloaders (prices, SEC filings, Alpaca, analysts, news)
+│   ├── data/            trading-calendar alignment, synthetic test data
+│   ├── features/        the model's inputs: price, fundamentals, sector, extra (v1.2)
+│   ├── models/          production.py (daily ranking), vol_ranges.py (price ranges),
+│   │                    ensemble.py (the neural net), live_record, versions, flags, drivers,
+│   │                    and the compared models (XGBoost, ARIMA, Kronos, TimesFM)
+│   ├── eval/            metrics.py (rank IC, Newey-West t), breakdown.py
+│   ├── news/            FinBERT sentiment (tested, not used)
+│   ├── targets.py       return minus SPY's
+│   ├── folds.py         walk-forward folds, 60-day gap, holdout lock
+│   └── universe.py      S&P 500 membership on each day
+│
+├── scripts/           THE COMMANDS: python -m scripts.<name>               → scripts/README.md
+│                        daily:     run_dashboard, score_today, export_dashboard
+│                        ranking:   run_experiment, colab_run, kaggle_cloud, train_final, model_versions
+│                        ranges:    run_brackets, holdout_ranges, range_intraday_test,
+│                                   range_tomorrow_test, range_calibration_test
+│
+├── app/               THE WEBSITE: plain HTML, CSS, JavaScript, no build step → app/README.md
+├── deploy/aws/        THE SERVER: setup script, systemd service, Caddy HTTPS → deploy/aws/README.md
+├── docs/              THE DOCUMENTS, with a reading order                   → docs/README.md
+│   └── assets/          diagram, screenshots, charts, logo
+│
+├── tests/             pytest: no look-ahead, random data shows no skill (GitHub Actions on every push)
+├── config/            settings.yaml (horizons, folds, model settings), universe.csv (membership dates)
+├── colab/, kaggle/    notebook and code that run on Colab and Kaggle
+├── models/            saved models (not committed)                         → models/README.md
+├── results/           experiment summaries (predictions not committed)     → results/README.md
+└── data/              not committed: rebuilt by the download scripts
 ```
 
-| Doc | Use it for |
+### Where to find
+
+| I want to see | Go to |
 |---|---|
-| [`docs/project-flow.md`](docs/project-flow.md) | **Start here.** The project step by step: what was done, why, the result, the evidence, and what is next |
-| [`docs/methodology.md`](docs/methodology.md) | **The methods in plain words, with the published research behind each one** (38 references) |
-| [`docs/architecture.md`](docs/architecture.md) | Design detail: pipeline, evaluation rules, look-ahead rules, daily model, range model, server |
-| [`docs/decisions.md`](docs/decisions.md) | **Which models and features are in or out, and why**; data errors found and fixed; product decisions |
-| [`docs/results.md`](docs/results.md) | All results tables and limitations |
-| [`docs/holdout-lock.md`](docs/holdout-lock.md) | The rules of the one-time 2025–26 test, written before it was run, and its run log |
-| [`docs/data-sources.md`](docs/data-sources.md) | Every data source, licence, coverage of the real index, known gaps |
-| [`docs/market-comparison.md`](docs/market-comparison.md) | What competitors and research claim, and how we compare |
-| [`docs/kaggle-workflow.md`](docs/kaggle-workflow.md) | Running jobs on Kaggle GPUs from a PC |
-| [`app/README.md`](app/README.md) | The dashboard in detail |
-| [`deploy/aws/README.md`](deploy/aws/README.md) | Putting the dashboard on an AWS server, step by step |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | What is done, TODO, work log |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Rules for changes, branches, commits |
+| The ranking model that runs every day | [`src/models/production.py`](src/models/production.py), weights in `models/latticeiq_v1.npz` |
+| How the neural net is built and trained | [`src/models/ensemble.py`](src/models/ensemble.py) (`MLPSeeds`), recipe `fit_shrunk` in [`scripts/run_experiment.py`](scripts/run_experiment.py) |
+| The price-range model | [`src/models/vol_ranges.py`](src/models/vol_ranges.py) |
+| The model's inputs | [`src/features/`](src/features/) |
+| How a model is tested | [`scripts/run_experiment.py`](scripts/run_experiment.py), [`src/folds.py`](src/folds.py), [`src/eval/metrics.py`](src/eval/metrics.py) |
+| Why a stock got its score | [`src/models/drivers.py`](src/models/drivers.py) |
+| How past forecasts are scored live | [`src/models/live_record.py`](src/models/live_record.py) |
+| The website | [`app/`](app/README.md) |
+| The server | [`scripts/run_dashboard.py`](scripts/run_dashboard.py), [`deploy/aws/`](deploy/aws/README.md) |
+| Every result and every decision | [`docs/results.md`](docs/results.md), [`docs/decisions.md`](docs/decisions.md) |
+
+### Documents
+
+Read in this order; [`docs/README.md`](docs/README.md) lists every document and how a new result travels through them.
+
+| # | Doc | Use it for |
+|---|---|---|
+| 1 | [`docs/project-flow.md`](docs/project-flow.md) | **Start here.** The project step by step: what was done, why, the result, and what is next |
+| 2 | [`docs/methodology.md`](docs/methodology.md) | The methods in plain words, with the published research behind each one (38 references) |
+| 3 | [`docs/architecture.md`](docs/architecture.md) | Design detail: the two halves, look-ahead rules, daily model, range model, server |
+| 4 | [`docs/results.md`](docs/results.md) | All result tables and limitations |
+| 5 | [`docs/decisions.md`](docs/decisions.md) | Which models and inputs are in or out, and why; data errors found and fixed |
+| 6 | [`docs/holdout-lock.md`](docs/holdout-lock.md) | The rules of the one-time 2025–26 test, written before it ran |
+| 7 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | To-do list and day-by-day work log |
+| — | [`docs/data-sources.md`](docs/data-sources.md), [`data-plan.md`](docs/data-plan.md), [`market-comparison.md`](docs/market-comparison.md), [`kaggle-workflow.md`](docs/kaggle-workflow.md) | Data sources and licences, the data upgrade plan, competitors, Kaggle jobs |
+| — | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Rules for changes, branches, commits |
 
 ## Roadmap
 
-- **Now:** the ranking's one-time 2025–26 holdout result, then the report and presentation (by 28 Nov).
-- **Next:** weekly refresh of fundamentals, monthly retraining through `model_versions`. Model ideas, each kept only if it beats v1.0 on the same test years: 3–5 year trend inputs (promising at 20 days), insider purchases (SEC Form 4, data built), SEC 8-K events as inputs, sector-neutral target, a finance-pretrained model (FinText), crash-risk and recovery models, adaptive range calibration. News sentiment was tested and not added (17 Nov).
+- **Now:** the final defence (7 Dec 2026). The site and the models stay as they are until then; the live record keeps filling in (ranges from 7 Dec, v1.2 from 9 Dec).
+- **Next, after the defence:** adaptive calibration for the 1-, 5- and 20-day ranges and a range for tomorrow with intraday inputs (both passed on 5 Dec); the score shown as a chance of beating the market; a rankings table with company size; v1.2 confirmed or dropped by the live record and a 1995–2011 test on longer data (WRDS / CRSP); monthly retraining through `model_versions`.
 - **Before a launch:** licensed price data keyed by a permanent security ID (free data is research-only), a commercially licensed sentiment model, per-person accounts, legal review of every performance statement.
 
 ## Glossary

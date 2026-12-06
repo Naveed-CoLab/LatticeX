@@ -2,7 +2,7 @@
 
 This page tells the whole project as one sequence of steps: what we set out to do, what we did at each step, what came out, where the evidence is, and what is still ahead. It is written for a supervisor, a reviewer or a new team member, and it is updated whenever a step changes state.
 
-_Last updated: 1 Dec 2026._
+_Last updated: 6 Dec 2026._
 
 **In one paragraph.** LatticeIQ ranks every S&P 500 stock by how it is likely to do against the market (SPY) over the next 5, 20 and 60 trading days, and gives a calibrated range for where each price could be. The ranking model (v1.0, a small neural net) has a small but statistically significant edge over 13 test years (2012–2024), measured without any look-ahead on an audited list of index members. It runs every day behind a three-page dashboard, hosted on one AWS server. News sentiment was tested and not added. The model is final, and the 2025–26 data, kept out of every test until then, is being used once: the price ranges passed (18 Nov); the ranking result is pending.
 
@@ -278,6 +278,8 @@ Data, method, results with their limits, the data error and how it was handled, 
 
 | Document | Use it for |
 |---|---|
+| [`README.md`](README.md) | **Every document, the reading order, and the system diagram** |
+| [`../src/README.md`](../src/README.md), [`../scripts/README.md`](../scripts/README.md) | Where the code is: every library file and every command |
 | [`../README.md`](../README.md) | The product, results, models picked and dropped, architecture, requirements |
 | [`methodology.md`](methodology.md) | The methods in plain words, with the published research behind each one |
 | [`architecture.md`](architecture.md) | Design detail |

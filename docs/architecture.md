@@ -2,7 +2,66 @@
 
 How LatticeIQ turns raw data into forecasts, how it serves them every day, and how it avoids fooling itself. The overview, the component table, the server interface and the list of data files are in the main [`README`](../README.md#system-architecture); this page holds the design detail behind them. The methods explained in plain words, with the research behind each, are in [`methodology.md`](methodology.md).
 
-Contents: [Two halves](#two-halves-of-the-system) · [Research pipeline](#research-pipeline) · [Targets](#targets) · [Features](#features) · [Ranking model v1.0](#ranking-model-v10) · [Evaluation rules](#evaluation-rules) · [Point-in-time rules](#point-in-time-rules-no-look-ahead) · [Price ranges](#price-ranges) · [Daily model](#daily-model-train-once-score-daily) · [Daily prices](#daily-prices) · [Server](#server) · [Dashboard](#dashboard) · [Failure handling](#failure-handling) · [Compute](#compute)
+Contents: [System diagram](#system-diagram) · [Two halves](#two-halves-of-the-system) · [Research pipeline](#research-pipeline) · [Targets](#targets) · [Features](#features) · [Ranking model v1.0](#ranking-model-v10) · [Evaluation rules](#evaluation-rules) · [Point-in-time rules](#point-in-time-rules-no-look-ahead) · [Price ranges](#price-ranges) · [Daily model](#daily-model-train-once-score-daily) · [Daily prices](#daily-prices) · [Server](#server) · [Dashboard](#dashboard) · [Failure handling](#failure-handling) · [Compute](#compute)
+
+## System diagram
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/system_diagram_dark.png">
+  <img alt="LatticeIQ system diagram: outside data feeds a research half (R1 download, R2 frozen data, R3 inputs, R4 walk-forward tests, R5 keep or drop, R6 train once, saved models) and a daily half on the AWS server (D1 update, D2 live data, D3 rank, D4 price ranges, D5 page data, D6 web server, D7 live track record), which serves the dashboard" src="assets/system_diagram_light.png" width="100%">
+</picture>
+
+<sub>Source: [`assets/diagram/system_diagram.html`](assets/diagram/system_diagram.html), rendered by `python docs/assets/diagram/render.py`. The same diagram as text follows, so it can be edited and diffed.</sub>
+
+```mermaid
+flowchart LR
+    subgraph SRC["Outside data"]
+        H["History: Tiingo + Yahoo prices,<br/>S&P 500 membership, SEC EDGAR,<br/>Alpaca 5-minute bars"]
+        DF["Every day: Yahoo closes,<br/>Alpaca IEX real time, new 8-Ks"]
+    end
+    subgraph RES["Research half: PC, Kaggle, Colab"]
+        R1["R1 Download and clean<br/>src/ingest/"]
+        R2[("R2 Frozen research data<br/>data/clean/, config/universe.csv")]
+        R3["R3 Inputs and target<br/>src/features/, src/targets.py"]
+        R4["R4 Walk-forward tests<br/>scripts/run_experiment.py<br/>scripts/range_*_test.py"]
+        R5["R5 Keep or drop<br/>results/, docs/decisions.md"]
+        R6["R6 Train once<br/>scripts/train_final.py<br/>scripts/model_versions.py"]
+    end
+    M[("Saved models<br/>models/latticeiq_v1.npz = v1.2<br/>models/compare/ = v1.0")]
+    subgraph DAY["Daily half: AWS Lightsail, after every close"]
+        D1["D1 Update prices and filings<br/>src/ingest/live.py, alpaca_live.py"]
+        D2[("D2 Live data<br/>data/live/")]
+        D3["D3 Rank every stock<br/>scripts/score_today.py<br/>src/models/production.py"]
+        D4["D4 Price ranges<br/>src/models/vol_ranges.py"]
+        D5["D5 Build page data<br/>scripts/export_dashboard.py"]
+        D6["D6 Web server<br/>scripts/run_dashboard.py, deploy/aws/"]
+        D7[("D7 Forecast log and live record<br/>data/live/forecasts/<br/>src/models/live_record.py")]
+    end
+    UI["Dashboard<br/>app/"]
+    H --> R1 --> R2 --> R3 --> R4 --> R5 --> R6 --> M
+    DF --> D1 --> D2 --> D3 --> D5
+    D2 --> D4 --> D5
+    M -->|loads weights| D3
+    R3 -.->|same feature code| D3
+    R2 -.->|history spliced in memory| D3
+    D5 <-->|log and score| D7
+    D5 --> D6 <-->|pages and JSON| UI
+```
+
+| Step | What happens | Code |
+|---|---|---|
+| R1 | Download prices, filings and membership once; clean them | `src/ingest/`, `src/data/clean.py`, `scripts/build_universe.py`, `scripts/audit_universe.py` |
+| R2 | Freeze them as "universe v2" so published results never change | `data/clean/*.parquet`, `config/universe.csv` |
+| R3 | Build point-in-time inputs and the target | `src/features/`, `src/targets.py`, `build_panel` in `scripts/run_experiment.py` |
+| R4 | Walk-forward test 2012–2024 with a 60-day gap; 2025–26 locked | `scripts/run_experiment.py`, `src/folds.py`, `src/eval/metrics.py`, `scripts/range_*_test.py` |
+| R5 | Keep a change only under the rule written before the run | `results/<run>/`, [`results.md`](results.md), [`decisions.md`](decisions.md) |
+| R6 | Train the chosen recipe on all data, check, promote | `scripts/train_final.py`, `scripts/kaggle_cloud.py final-model`, `scripts/model_versions.py` |
+| D1–D2 | Fetch the newest closes and filings into `data/live/` | `src/ingest/live.py`, `src/ingest/alpaca_live.py`, `src/ingest/sec_events.py` |
+| D3 | Rank every stock with every saved model; warnings and reasons | `scripts/score_today.py`, `src/models/production.py`, `flags.py`, `drivers.py` |
+| D4 | Price ranges for 5, 20, 60 days | `src/models/vol_ranges.py` |
+| D5 | Page data; log the day's forecasts | `scripts/export_dashboard.py` |
+| D6 | Serve the site and the live-price API over HTTPS | `scripts/run_dashboard.py`, `deploy/aws/` |
+| D7 | Score each logged forecast once its window ends | `src/models/live_record.py` |
 
 ## Two halves of the system
 
@@ -11,7 +70,7 @@ Contents: [Two halves](#two-halves-of-the-system) · [Research pipeline](#resear
 | Purpose | Decide which model and features work, and prove it | Serve the chosen model every day |
 | Data | Frozen files in `data/clean/` ("universe v2", prices to 5 Nov 2026) | `data/live/`: three years of closing prices, replaced after every close |
 | Runs | On Kaggle's GPU, started from the PC | On the PC, or on the AWS server ([`../deploy/aws/`](../deploy/aws/README.md)) |
-| Models | Retrained inside every test year, never saved | One saved file, `models/latticeiq_v1.npz` |
+| Models | Retrained inside every test year, never saved | `models/latticeiq_v1.npz` (v1.2, default) and `models/compare/` (v1.0), both ranked daily |
 | Output | `results/<run>/` | `data/live/rank.json`, `app/data/*.json`, the dashboard |
 
 The research data is frozen on purpose: updating it in place would change the data the published results were measured on. The daily half therefore keeps its own small price file and joins it to the research history only in memory, when scoring.

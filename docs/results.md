@@ -358,6 +358,44 @@ v1.0 reproduced exactly again (0.0149 / 0.0197 / 0.0199). Rules fixed before the
 - **Tuning: out.** No gain alone or on top of the new inputs (paired t −0.07 and 0.76). v1.0's settings stay.
 - Decisive next checks, both already planned: the live shadow run against v1.0, and the 1995–2011 test once the longer data exists.
 
+## 5i. Price ranges: intraday inputs, a range for tomorrow, calibration (5 Dec 2026, Colab CPU)
+
+New data: Alpaca 5-minute bars (all exchanges) for the S&P 500 from 2016, turned into one row per stock per day by `src/ingest/alpaca_intraday.py` (realized volatility, up and down parts, bipower variation; 9:30–16:00 New York only; a ticker is dropped if over 20% of its days disagree with our closes by more than 2%). All three tests use the same weekly forecasts (S&P 500 members each Wednesday, 2017–2024), walk-forward: each test year is fitted only on windows that ended before it. Each rule was written in the script before its first run; results are published whatever they are.
+
+**Test 1. Intraday inputs at 5, 20 and 60 days** (`scripts/range_intraday_test.py`). Range model v3 = v2 plus four "HAR" inputs (Corsi 2009; Patton & Sheppard 2015): realized volatility of the last day, week and month, and the month's downside semivariance. Rule: at all three horizons, 80% and 90% ranges within 1 point of their aim, a lower interval score than v2, better in at least 6 of 8 years, Newey-West t ≥ 2.
+
+**Result: rule not met; v2 kept.** Over windows of a week or more, the intraday inputs gave almost no narrowing. The test also showed that both v2 and v3 held only 77.5–78.9% against the 80% aim over 2017–2024, the same shortfall the 2025–26 holdout showed (section 8a). That shortfall is a calibration problem, tested separately in test 3.
+
+**Test 2. Tomorrow's range, 1 trading day** (`scripts/range_tomorrow_test.py`). The same v2 and v3, for Thursday's close. Rule: v3 holds no more than 0.5 points less often than v2 at 80% and 90%, a lower interval score, better in at least 6 of 8 years, t ≥ 2.
+
+| 1 day, 2017–2024 | v2 | v3 (+ intraday) |
+|---|---|---|
+| 80% range held | 78.1% | 78.3% |
+| 90% range held | 88.8% | 89.0% |
+| Interval score at 80% | | lower in **8 of 8 years**, Newey-West t **4.86** |
+| Average width | | about the same as v2 |
+
+**Result: pass.** For the next day, intraday volatility puts the width where the risk is: same width, fewer misses. This matches the research, which finds intraday measures help most at a one-day horizon.
+
+**Test 3. Calibration: can the ranges hold 80% and 90% again?** (`scripts/range_calibration_test.py`). Only the multipliers that turn a volatility forecast into a range change (v3 at 1 day, v2 at 5, 20, 60 days):
+
+- *base*: as in the product, multipliers from every window before the test year;
+- *recent*: multipliers from the last 3 years only;
+- *adaptive*: adaptive conformal calibration (Gibbs & Candès 2021). Each week, as earlier forecasts reach their end date, the level the multipliers are read at moves up a little after misses and down after hits: level += 0.01 × (share missed − share allowed). The step 0.01 was fixed, not tuned.
+
+Rule: over 2017–2024 the 80% and 90% ranges hold within 1 point of their aim (79–81%, 89–91%); the 80% range holds within 77.5–82.5% in at least 6 of 8 years; interval score no more than 1% worse than base. Adaptive is the first choice; recent only where adaptive fails and recent passes.
+
+| Horizon | Method chosen | 80% range held | 90% range held | 80% range width vs base |
+|---|---|---|---|---|
+| 1 day | **adaptive** | 79.8% | 89.9% | +4.3% |
+| 5 days | **adaptive** | 79.8% | 89.9% | +2.7% |
+| 20 days | **adaptive** | 79.5% | 89.8% | +3.1% |
+| 60 days | base (unchanged) | adaptive did not pass the rule (80% range about 79.0%); recent did not pass either | | — |
+
+**Reading.** Adaptive calibration fixes the 1–2 point shortfall at 1, 5 and 20 days at the cost of ranges 3–4% wider: holding 80% instead of 78% needs a little more room. At 60 days the windows take about three months to resolve, so the weekly correction arrives too late to catch up; the current method stays there.
+
+**Status.** Not yet on the site: the site and models are frozen until after the final defence (7 Dec 2026). Planned afterwards: adaptive calibration for the 1-, 5- and 20-day ranges, and a new range for tomorrow from v3. These tests used 2017–2024 only; the 2025–26 holdout was not touched.
+
 ## 6. Single-feature ICs (2010–2024)
 
 All single features have |IC| ≤ 0.022. Strongest: book-to-market (−0.022), short-term reversal (`ret_5`, `ret_20` negative), free-cash-flow yield (+0.013), sector-relative momentum (+0.013), sector-relative earnings surprise (+0.011), accruals (−0.011). File: [`../results/factor_ic_2010_2024.csv`](../results/factor_ic_2010_2024.csv).

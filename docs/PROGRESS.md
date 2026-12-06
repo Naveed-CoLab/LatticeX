@@ -1,6 +1,6 @@
 # LatticeIQ — Progress & TODO
 
-_Last updated: 2 Dec 2026 · Owner: project lead (all roles)_
+_Last updated: 6 Dec 2026 · Owner: project lead (all roles)_
 Rule: update this file every time something is finished, decided or found. Newest log entries at the top.
 **New to the project?** Read [`project-flow.md`](project-flow.md) first: the whole project as one step-by-step story with the status of each step. This file is the working to-do list and the day-by-day log.
 
@@ -85,6 +85,15 @@ Targets set on 6 Nov: rank IC 0.03–0.08 with t > 2, hit rate 52–56%. Reached
 ---
 
 ## Work log (newest first)
+
+### 6 Dec 2026 — Repository map and system diagram
+- New system diagram of the whole system (research half R1–R6, daily half D1–D7, website, documents), light and dark, in the README, `docs/README.md` and `architecture.md` (also as editable Mermaid). Source `docs/assets/diagram/system_diagram.html`, rendered by `docs/assets/diagram/render.py`.
+- New maps: `docs/README.md` (every document, reading order, how a result travels through the docs), `src/README.md` (every library file, where the model is), `scripts/README.md` (every command by role). README: status to 6 Dec, v1.2 in the models table, "Repository map" replaces "Repository layout", roadmap after the defence. Docs only; the site and models are unchanged.
+
+### 5 Dec 2026 — Price ranges: intraday data, tomorrow's range, calibration
+- Downloaded Alpaca 5-minute bars for the S&P 500 since 2016 (`src/ingest/alpaca_intraday.py`, about 5.5 hours at the free plan's rate limit; combined on Colab) into daily intraday volatility.
+- Three tests, each with its rule written first (`results.md` 5i, `decisions.md`): intraday inputs at 5–60 days **out** (no narrowing); tomorrow's range with intraday inputs **passes** (better in 8 of 8 years, t 4.86); adaptive calibration **passes** at 1, 5, 20 days (80% range back to 79.5–79.8%, 3–4% wider), base kept at 60 days.
+- Not on the site yet: frozen until after the final defence (7 Dec).
 
 ### 3 Dec 2026 — v1.2 on the site, labelled, with a model menu
 - Decision (project lead): show v1.2 now, labelled "stronger in the 2012–2024 tests, not yet confirmed on unseen data"; v1.0 keeps ranking every day alongside it. Recorded in `decisions.md` as a product decision against the research rule.

@@ -295,3 +295,13 @@ After each experiment: add a row here (status IN / OUT / PENDING + one-line reas
 | **Product decision, 3 Dec 2026** | **v1.2 put on the site, labelled, against the research rule.** The project lead chose to show v1.2 now: it ranks every stock by default with the note "stronger in the 2012–2024 tests, not yet confirmed on unseen data", and v1.0 keeps ranking every day alongside it. A menu at the top of the site switches every page between the two, and the live record is kept for each separately. The research verdict above is unchanged: v1.2 is not adopted until the live record and the 1995–2011 test confirm it. One command goes back (`python -m scripts.model_versions rollback`) | `models/compare/`, `scripts/model_versions.py` |
 | **Tuning** (`--tune`) | In each fold, six net settings (v1.0; 128-64; 32-16; dropout 0.3; learning rate 3e-4; 128-64 with dropout 0.3) are each trained on the older training years and the best on the fold's latest training years is kept; the test year is never seen | Paired t of 2 or more at 20 days against the same inputs without tuning (`--long-term --extra --tune` against `--long-term --extra`), and better in most years |
 
+## Price-range candidates, rules fixed 5 Dec 2026 before any run
+
+| Candidate | Rule (in each script's header, written before its first run) | Result, 5 Dec 2026 | Status |
+|---|---|---|---|
+| **Intraday inputs at 5 / 20 / 60 days** (range model v3 = v2 + realized volatility of the last day, week and month + downside semivariance, from Alpaca 5-minute bars) | At all three horizons: 80% and 90% within 1 point of aim, lower interval score than v2, better in ≥ 6 of 8 years, Newey-West t ≥ 2 | Almost no narrowing over a week or more | **OUT** for 5–60 days; v2 stays |
+| **Tomorrow's range with intraday inputs** (v3 at 1 day) | Coverage no more than 0.5 points below v2, lower interval score, ≥ 6 of 8 years, t ≥ 2 | Held 78.3% / 89.0% (v2 78.1% / 88.8%), better in 8 of 8 years, t 4.86, same width | **IN**, to be added after the defence |
+| **Adaptive calibration** (Gibbs & Candès 2021, step 0.01, not tuned) | Overall 79–81% and 89–91%; 80% range within 77.5–82.5% in ≥ 6 of 8 years; interval score ≤ 1% worse than base | Passes at 1, 5, 20 days (79.8 / 79.8 / 79.5%; 3–4% wider); fails the rule at 60 days (80% range about 79.0%) | **IN** at 1, 5, 20 days after the defence; 60 days keeps base |
+| **Recent-years multipliers** (last 3 years) | Same rule; used only where adaptive fails | Did not pass at 60 days | **OUT** |
+
+Numbers: `results.md` 5i. Product rule: nothing on the live site changes before the final defence on 7 Dec 2026.

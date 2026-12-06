@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LatticeIQ system diagram</title>
+<!-- Source of docs/assets/system_diagram_light.png and _dark.png.
+     Render: open in a browser at 2100 x 1190, or `python docs/assets/diagram/render.py` (Playwright).
+     Add ?dark to the address for the dark version. -->
+<style>
+  :root {
+    --bg: #ffffff; --ink: #17202c; --muted: #5b6575; --line: #d9dee7;
+    --card: #ffffff; --card-soft: #f7f8fa;
+    --src: #f4f5f7; --src-ink: #3a4352;
+    --res: #f2f4fd; --res-acc: #3045d8; --res-line: #c9d0f5;
+    --day: #eef7f3; --day-acc: #0b7a5c; --day-line: #bfe2d4;
+    --web: #fdf5ea; --web-acc: #a85a07; --web-line: #f0d6b4;
+    --arrow: #4b5566; --mono: "DejaVu Sans Mono", "Liberation Mono", monospace;
+  }
+  .dark {
+    --bg: #0f1520; --ink: #e7ebf2; --muted: #9aa4b5; --line: #2a3445;
+    --card: #161e2c; --card-soft: #131a26;
+    --src: #151c28; --src-ink: #c6cedb;
+    --res: #131a33; --res-acc: #8d9bff; --res-line: #2f3b78;
+    --day: #0f2420; --day-acc: #4fd1a5; --day-line: #1f5446;
+    --web: #2a1f12; --web-acc: #f0a554; --web-line: #5c4224;
+    --arrow: #9aa4b5;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: Inter, "DejaVu Sans", sans-serif;
+         width: 2100px; height: 1190px; position: relative; overflow: hidden; }
+  h1 { position: absolute; left: 24px; top: 22px; font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { position: absolute; left: 24px; top: 62px; font-size: 16px; color: var(--muted); }
+  .legend { position: absolute; right: 24px; top: 28px; display: flex; gap: 26px; font-size: 14px; color: var(--muted); align-items: center; }
+  .legend svg { vertical-align: middle; margin-right: 8px; }
+  .band { position: absolute; border-radius: 16px; border: 1.5px solid; }
+  .band .bl { position: absolute; left: 20px; top: 12px; font-size: 17px; font-weight: 700; }
+  .band .bn { font-weight: 400; color: var(--muted); font-size: 14.5px; margin-left: 10px; }
+  .src  { background: var(--src); border-color: var(--line); }
+  .res  { background: var(--res); border-color: var(--res-line); }
+  .res .bl { color: var(--res-acc); }
+  .day  { background: var(--day); border-color: var(--day-line); }
+  .day .bl { color: var(--day-acc); }
+  .web  { background: var(--web); border-color: var(--web-line); }
+  .web .bl { color: var(--web-acc); }
+  .src .bl { color: var(--src-ink); }
+
+  .card { position: absolute; width: 250px; background: var(--card); border: 1px solid var(--line);
+          border-radius: 10px; padding: 12px 14px 12px 14px; }
+  .card h3 { font-size: 15.5px; font-weight: 700; line-height: 1.25; display: flex; gap: 8px; align-items: baseline; }
+  .card h3 .n { font-size: 12.5px; font-weight: 700; color: #fff; border-radius: 6px; padding: 1px 6px; flex: none; }
+  .res .card h3 .n, .card.r h3 .n { background: var(--res-acc); }
+  .card.d h3 .n { background: var(--day-acc); }
+  .card.w h3 .n { background: var(--web-acc); }
+  .dark .card h3 .n { color: #0f1520; }
+  .card code { font-family: var(--mono); font-size: 12px; line-height: 1.45; display: block; margin-top: 6px; word-break: break-word; }
+  .card.r code { color: var(--res-acc); }
+  .card.d code { color: var(--day-acc); }
+  .card.w code { color: var(--web-acc); }
+  .card p { font-size: 13px; line-height: 1.42; color: var(--muted); margin-top: 7px; }
+  .card p b { color: var(--ink); font-weight: 600; }
+  .card.info { background: var(--card-soft); border-style: dashed; }
+  .card.key { border-width: 2px; border-color: var(--res-acc); }
+
+  .s { position: absolute; left: 20px; width: 246px; background: var(--card); border: 1px solid var(--line);
+       border-radius: 9px; padding: 9px 12px; }
+  .s b { font-size: 14px; display: block; }
+  .s span { font-size: 12.5px; color: var(--muted); line-height: 1.35; display: block; margin-top: 2px; }
+  .s.off { opacity: .62; border-style: dashed; }
+
+  svg#wires { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  .lab { position: absolute; font-size: 12.5px; color: var(--muted); background: var(--bg); padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+  .foot { position: absolute; left: 24px; bottom: 16px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>LatticeIQ: how the system fits together</h1>
+<div class="sub">From raw market data to a price range and a 1–10 score for every S&amp;P 500 stock. The research half finds and proves the model; the daily half runs it after every close.</div>
+<div class="legend">
+  <span><svg width="44" height="10"><line x1="0" y1="5" x2="36" y2="5" stroke="currentColor" stroke-width="2"/><path d="M36 1 L44 5 L36 9 Z" fill="currentColor"/></svg>data flows</span>
+  <span><svg width="44" height="10"><line x1="0" y1="5" x2="36" y2="5" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/><path d="M36 1 L44 5 L36 9 Z" fill="currentColor"/></svg>shares code</span>
+  <span><svg width="22" height="14"><rect x="1" y="1" width="20" height="12" rx="3" fill="none" stroke="currentColor" stroke-dasharray="3 2"/></svg>reference, no data flow</span>
+</div>
+
+<!-- ============ SOURCES ============ -->
+<div class="band src" style="left:16px; top:100px; width:286px; height:420px;">
+  <div class="bl">Outside data · history</div>
+</div>
+<div class="s" style="top:142px; left:32px;"><b>Tiingo + Yahoo Finance</b><span>Daily prices 2000–2026, adjusted</span></div>
+<div class="s" style="top:208px; left:32px;"><b>S&amp;P 500 membership</b><span>Who was in the index on each day</span></div>
+<div class="s" style="top:274px; left:32px;"><b>SEC EDGAR</b><span>10-K / 10-Q values, 8-K events, Form 4 insider trades</span></div>
+<div class="s" style="top:358px; left:32px;"><b>Alpaca 5-minute bars</b><span>2016–2026, for the range tests</span></div>
+<div class="s off" style="top:424px; left:32px;"><b>FRED macro · Benzinga news</b><span>Tested, not used in the model</span></div>
+
+<div class="band src" style="left:16px; top:668px; width:286px; height:330px;">
+  <div class="bl">Outside data · every day</div>
+</div>
+<div id="feeds" style="position:absolute; left:16px; top:668px; width:286px; height:330px;"></div>
+<div class="s" style="top:710px; left:32px;"><b>Yahoo Finance</b><span>Closing prices, analyst targets</span></div>
+<div class="s" style="top:776px; left:32px;"><b>Alpaca (IEX exchange)</b><span>Real-time prices, market clock, check of each day's close</span></div>
+<div class="s" style="top:860px; left:32px;"><b>SEC EDGAR</b><span>New 8-K filings, once a day</span></div>
+<div id="hist" style="position:absolute; left:16px; top:100px; width:286px; height:420px;"></div>
+
+<!-- ============ RESEARCH BAND ============ -->
+<div class="band res" style="left:322px; top:100px; width:1456px; height:420px;">
+  <div class="bl">Research half <span class="bn">offline, on the PC, Kaggle GPUs and Colab · data frozen so published results never change</span></div>
+</div>
+
+<div class="card r" id="a1" style="left:344px; top:146px; height:176px;">
+  <h3><span class="n">R1</span>Download and clean</h3>
+  <code>src/ingest/</code>
+  <p>tiingo, yahoo, edgar, sec_events, insiders, alpaca_intraday, fred, alpaca_news. Run once, saved as Parquet</p>
+</div>
+<div class="card r" id="a2" style="left:634px; top:146px; height:176px;">
+  <h3><span class="n">R2</span>Frozen research data</h3>
+  <code>data/clean/*.parquet<br>config/universe.csv</code>
+  <p><b>Universe v2:</b> 722 stocks, 4.2 M price rows, fundamentals, 8-K events, intraday volatility</p>
+</div>
+<div class="card r" id="a3" style="left:924px; top:146px; height:176px;">
+  <h3><span class="n">R3</span>Inputs and target</h3>
+  <code>src/features/  src/targets.py</code>
+  <p>Price 17, fundamentals 15, sector 12; <b>v1.2 adds 8</b>. Only what was known that day. Target: return minus SPY's</p>
+</div>
+<div class="card r" id="a4" style="left:1214px; top:146px; height:176px;">
+  <h3><span class="n">R4</span>Walk-forward tests</h3>
+  <code>scripts/run_experiment.py<br>scripts/range_*_test.py</code>
+  <p>Train on earlier years, test the next: 2012–2024, 60-day gap. 2025–26 kept for one final test</p>
+</div>
+<div class="card r" id="a5" style="left:1504px; top:146px; height:176px;">
+  <h3><span class="n">R5</span>Keep or drop</h3>
+  <code>results/&lt;run&gt;/<br>docs/decisions.md</code>
+  <p>A change stays only if better in most years with t ≥ 2, under a rule written before the run</p>
+</div>
+
+<div class="card r info" id="b1" style="left:344px; top:362px; height:140px;">
+  <h3>Where it runs</h3>
+  <code>scripts/kaggle_cloud.py<br>scripts/colab_run.py  colab/</code>
+  <p>PC starts jobs; Kaggle T4 GPU and Colab train and test</p>
+</div>
+<div class="card r info" id="b2" style="left:634px; top:362px; height:140px;">
+  <h3>Checks on every push</h3>
+  <code>tests/  .github/workflows/</code>
+  <p>No look-ahead; random data shows no skill; a planted signal is found</p>
+</div>
+<div class="card r info" id="b4" style="left:1214px; top:362px; height:140px;">
+  <h3>Compared and dropped</h3>
+  <code>xgb_model, ensemble, arima,<br>kronos_runner, timesfm_runner</code>
+  <p>XGBoost, LightGBM, Ridge, Kronos, TimesFM, news, insiders, 8-K</p>
+</div>
+<div class="card r" id="b5" style="left:1504px; top:362px; height:140px;">
+  <h3><span class="n">R6</span>Train once</h3>
+  <code>scripts/train_final.py<br>scripts/model_versions.py</code>
+  <p>All data, about 6 min on a GPU; checked before use, rollback in one command</p>
+</div>
+
+<!-- ============ MODEL STORE (between bands) ============ -->
+<div class="card r key" id="m" style="left:1504px; top:542px; height:110px; width:250px;">
+  <h3>Saved models</h3>
+  <code>models/latticeiq_v1.npz</code>
+  <p><b>v1.2</b>: 52 inputs, net 64→32, 3 seeds. v1.0 in <span style="font-family:var(--mono);font-size:12px">compare/</span></p>
+</div>
+
+<!-- ============ DAILY BAND ============ -->
+<div class="band day" style="left:322px; top:668px; width:1456px; height:470px;">
+  <div class="bl">Daily half <span class="bn">AWS Lightsail server, 20 minutes after every US close</span></div>
+</div>
+
+<div class="card d" id="c1" style="left:344px; top:714px; height:176px;">
+  <h3><span class="n">D1</span>Update prices and filings</h3>
+  <code>src/ingest/live.py<br>src/ingest/alpaca_live.py</code>
+  <p>3 years of closes, replaced in full; newest day checked against Alpaca</p>
+</div>
+<div class="card d" id="c2" style="left:634px; top:714px; height:176px;">
+  <h3><span class="n">D2</span>Live data</h3>
+  <code>data/live/</code>
+  <p>prices.parquet, new filings, analyst views. Joined to the frozen history in memory only</p>
+</div>
+<div class="card d" id="c3" style="left:924px; top:714px; height:176px;">
+  <h3><span class="n">D3</span>Rank every stock</h3>
+  <code>scripts/score_today.py<br>src/models/production.py</code>
+  <p>numpy forward pass × trust k, v1.2 and v1.0; warnings (flags.py), reasons (drivers.py)</p>
+</div>
+<div class="card d" id="c4" style="left:1214px; top:714px; height:176px;">
+  <h3><span class="n">D5</span>Build page data</h3>
+  <code>scripts/export_dashboard.py</code>
+  <p>app/data/index.json, stocks/&lt;T&gt;.json, track.json</p>
+</div>
+<div class="card d" id="c5" style="left:1504px; top:714px; height:176px;">
+  <h3><span class="n">D6</span>Web server</h3>
+  <code>scripts/run_dashboard.py<br>deploy/aws/</code>
+  <p>Pages and JSON over Caddy HTTPS: /api/today, /api/quote, /api/analysts; quotes every 30 s</p>
+</div>
+
+<div class="card d info" id="d1" style="left:344px; top:948px; height:166px;">
+  <h3>Server setup</h3>
+  <code>deploy/aws/setup.sh<br>latticeiq.service  Caddyfile</code>
+  <p>1 GB + 6 GB swap; ranking runs in its own process</p>
+</div>
+<div class="card d" id="d3" style="left:924px; top:948px; height:166px;">
+  <h3><span class="n">D4</span>Price ranges</h3>
+  <code>src/models/vol_ranges.py</code>
+  <p>Range model v2: volatility regression (9 inputs) → 50 / 80 / 90% ranges for 5, 20, 60 days, earnings-aware</p>
+</div>
+<div class="card d" id="d5" style="left:1504px; top:948px; height:166px;">
+  <h3><span class="n">D7</span>Live track record</h3>
+  <code>data/live/forecasts/<br>src/models/live_record.py</code>
+  <p>Every forecast logged, then scored once its window ends, per model</p>
+</div>
+
+<!-- ============ PRODUCT + DOCS ============ -->
+<div class="band web" style="left:1798px; top:100px; width:286px; height:420px;">
+  <div class="bl">Documentation</div>
+</div>
+<div class="card w" id="docs" style="left:1816px; top:146px; height:356px;">
+  <h3>Read in this order</h3>
+  <code>README.md<br>docs/README.md</code>
+  <p style="margin-top:10px; line-height:1.7"><b>1</b> project-flow.md: the story<br><b>2</b> methodology.md: the methods<br><b>3</b> architecture.md: the design<br><b>4</b> results.md: every number<br><b>5</b> decisions.md: in or out, why<br><b>6</b> holdout-lock.md: final test<br><b>7</b> PROGRESS.md: work log</p>
+</div>
+
+<div class="band web" style="left:1798px; top:668px; width:286px; height:470px;">
+  <div class="bl">Website</div>
+</div>
+<div class="card w" id="ui" style="left:1816px; top:714px; height:400px;">
+  <h3>Dashboard in the browser</h3>
+  <code>app/index.html<br>app/app.js  app/styles.css</code>
+  <p style="line-height:1.6"><b>Overview</b>: market, earnings, biggest moves, top and bottom ranked<br><b>Stocks</b>: price, chart with the range cone, score 1–10, filings, analysts<br><b>Track record</b>: live record, 2012–2024 replay, holdout<br><b>Model menu</b>: v1.2 or v1.0<br>Plain HTML, CSS, JS; no build step</p>
+</div>
+
+<svg id="wires" width="2100" height="1190">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="var(--arrow)"/>
+    </marker>
+  </defs>
+</svg>
+
+<div class="foot">Data files and trained models are not in the repository (licensed data; rebuilt by the scripts). Not investment advice. Diagram updated 6 Dec 2026.</div>
+
+<script>
+if (location.search.includes('dark')) document.body.classList.add('dark');
+const W = [
+  // [from, side@frac, to, side@frac, dashed, label, labelDx, labelDy]
+  ['hist','r@0.30','a1','l@0.45'],
+  ['a1','r','a2','l'], ['a2','r','a3','l'], ['a3','r','a4','l'], ['a4','r','a5','l'],
+  ['a5','b','b5','t', false, 'chosen recipe', 8, -2],
+  ['b5','b','m','t'],
+  ['a5','r','docs','l@0.22'],
+  ['a3','b@0.30','c3','t@0.30', true, 'same feature code', 8, 120],
+  ['m','l','c3','t@0.78', false, 'loads weights', -150, -24],
+  ['feeds','r@0.17','c1','l@0.5'],
+  ['c1','r','c2','l'], ['c2','r','c3','l'], ['c3','r','c4','l'], ['c4','r','c5','l'],
+  ['c2','b','d3','l', false, '', 0, 0],
+  ['d3','r','c4','b@0.25'],
+  ['c4','b@0.80','d5','l', false, 'log', 10, 22],
+  ['c5','r@0.42','ui','l@0.19'],
+];
+function pt(el, spec) {
+  const r = document.getElementById(el).getBoundingClientRect();
+  const [side, f] = spec.split('@'); const k = f === undefined ? 0.5 : parseFloat(f);
+  if (side === 'r') return [r.right, r.top + r.height * k, side];
+  if (side === 'l') return [r.left, r.top + r.height * k, side];
+  if (side === 't') return [r.left + r.width * k, r.top, side];
+  return [r.left + r.width * k, r.bottom, side];
+}
+const svg = document.getElementById('wires');
+document.fonts.ready.then(() => {
+  for (const [a, sa, b, sb, dash, label, dx, dy] of W) {
+    const [x1, y1, s1] = pt(a, sa), [x2, y2, s2] = pt(b, sb);
+    let d;
+    const h1 = s1 === 'l' || s1 === 'r', h2 = s2 === 'l' || s2 === 'r';
+    if (h1 && h2) { const mx = (x1 + x2) / 2; d = Math.abs(y1 - y2) < 1 ? `M${x1} ${y1} L${x2} ${y2}` : `M${x1} ${y1} L${mx} ${y1} L${mx} ${y2} L${x2} ${y2}`; }
+    else if (!h1 && !h2) { const my = (y1 + y2) / 2; d = Math.abs(x1 - x2) < 1 ? `M${x1} ${y1} L${x2} ${y2}` : `M${x1} ${y1} L${x1} ${my} L${x2} ${my} L${x2} ${y2}`; }
+    else if (!h1 && h2) d = `M${x1} ${y1} L${x1} ${y2} L${x2} ${y2}`;
+    else d = `M${x1} ${y1} L${x2} ${y1} L${x2} ${y2}`;
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'var(--arrow)');
+    p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linejoin', 'round'); p.setAttribute('marker-end', 'url(#ah)');
+    if (dash) p.setAttribute('stroke-dasharray', '7 6');
+    svg.appendChild(p);
+    if (label) {
+      const l = document.createElement('div'); l.className = 'lab'; l.textContent = label;
+      l.style.left = (x1 + (dx || 0)) + 'px'; l.style.top = (y1 + (dy || 0)) + 'px';
+      document.body.appendChild(l);
+    }
+  }
+  document.body.dataset.ready = '1';
+});
+</script>
+</body>
+</html>
